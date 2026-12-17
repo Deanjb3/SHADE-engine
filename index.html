@@ -10,18 +10,17 @@
 <header>
   <a class="brand" href="#district">
     <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="15" cy="8" r="5" fill="#f7b955"/>
-      <path d="M4 18C4 11.8 9.2 7 15.6 7c-2.2 6.4-7 11-11.6 11z" fill="#6ee7b7"/>
-      <path d="M4 18h16" stroke="#bff77f" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="15" cy="8" r="5" fill="#f7b955" />
+      <path d="M4 18C4 11.8 9.2 7 15.6 7c-2.2 6.4-7 11-11.6 11z" fill="#6ee7b7" />
+      <path d="M4 18h16" stroke="#bff77f" stroke-width="2" stroke-linecap="round" />
     </svg>
     <b>SHADE</b>
   </a>
   <span class="brand-sub">URBAN HEAT &amp; COOLING ATLAS · BENGALURU</span>
   <nav aria-label="Primary">
-    <a href="#district">Before &amp; After Map</a>
-    <a href="#simulator">Cooling Planner</a>
-    <a href="#drivers">Heat Drivers</a>
-    <a href="#bengaluru">198-Ward Atlas</a>
+    <a href="#district" data-tab="district" class="is-active">Before &amp; After Planner</a>
+    <a href="#drivers" data-tab="drivers">Heat Drivers</a>
+    <a href="#bengaluru" data-tab="bengaluru">198-Ward Atlas</a>
   </nav>
 </header>
 
@@ -30,7 +29,8 @@
     <div>
       <small>CLIMATE RESILIENCE &amp; COOLING DECISIONS</small>
       <h1>Pinpoint urban hotspots &amp; plan cooling that fits your budget</h1>
-      <p class="hero-lead">Combine satellite thermal passes, local building footprints, vegetation cover, and census vulnerability to test trees, sun-aligned shade corridors, and cool roofs before deploying on the ground.</p>
+      <p class="hero-lead">Combine satellite thermal passes, local building footprints, vegetation cover, and census
+        vulnerability to test trees, sun-aligned shade corridors, and cool roofs before deploying on the ground.</p>
     </div>
     <div class="controls-bar">
       <div class="tabs" role="group" aria-label="Time of day">
@@ -38,11 +38,21 @@
         <button id="day" type="button">Afternoon Peak</button>
         <button id="repeat" type="button">Persistent Nights</button>
       </div>
-      <div class="weather-pill" id="weatherPill">Clear-sky reference · 854 W/m² peak sun · Mar–Apr ECOSTRESS passes</div>
+      <div class="weather-pill" id="weatherPill">Clear-sky reference · 854 W/m² peak sun · Mar–Apr ECOSTRESS passes
+      </div>
     </div>
   </div>
 
-  <section id="district" class="card">
+  <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="SHADE sections">
+    <button type="button" role="tab" id="tabDistrict" data-tab="district" aria-selected="true">Before &amp; After Planner</button>
+    <button type="button" role="tab" id="tabDrivers" data-tab="drivers" aria-selected="false">Heat Drivers</button>
+    <button type="button" role="tab" id="tabBengaluru" data-tab="bengaluru" aria-selected="false">198-Ward
+      Atlas</button>
+    <button type="button" role="tab" id="tabAll" data-tab="all" aria-selected="false" class="tab-all-btn">Show
+      All</button>
+  </div>
+
+  <section id="district" class="card tab-panel">
     <div class="section-head">
       <div>
         <small>BEFORE &amp; AFTER · 100 M MICRO-ZONES</small>
@@ -79,7 +89,8 @@
       <button id="clearManual" type="button" disabled>Clear manual</button>
       <button id="restoreRemoved" type="button" hidden>Restore removed</button>
     </div>
-    <p id="placeHint" class="place-hint" role="status">Inspect mode: click any zone to compare before and after, or pick a tool above to add cooling interventions directly on the map.</p>
+    <p id="placeHint" class="place-hint" role="status">Inspect mode: click any zone to compare before and after, or pick
+      a tool above to add cooling interventions directly on the map.</p>
 
     <div class="map-grid">
       <div class="map-col">
@@ -125,7 +136,8 @@
             </div>
           </div>
         </div>
-        <div id="cellStats" class="zone-card" role="status">Click any zone on either map or pick a hotspot to compare before and after conditions.</div>
+        <div id="cellStats" class="zone-card" role="status">Click any zone on either map or pick a hotspot to compare
+          before and after conditions.</div>
       </div>
 
       <aside class="hotspots-panel">
@@ -136,22 +148,21 @@
         <div id="hotspotList" class="hotspot-list"></div>
       </aside>
     </div>
-  </section>
 
-  <section id="simulator" class="card">
-    <div class="section-head">
-      <div>
-        <small>EVIDENCE-BASED INTERVENTIONS &amp; BUDGET</small>
-        <h2>Cooling impact planner</h2>
+    <div id="simulator" class="sim-embedded">
+      <div class="section-head">
+        <div>
+          <small>EVIDENCE-BASED INTERVENTIONS &amp; BUDGET</small>
+          <h2>Cooling impact planner</h2>
+        </div>
+        <div class="preset-tools">
+          <button id="presetRupee" type="button">₹1 lakh pilot</button>
+          <button id="presetPilot" type="button">Small pilot</button>
+          <button id="presetNeighbourhood" type="button">Neighbourhood scale</button>
+          <button id="presetClear" type="button">Clear all</button>
+          <button id="printBtn" type="button">Print summary</button>
+        </div>
       </div>
-      <div class="preset-tools">
-        <button id="presetRupee" type="button">₹1 lakh pilot</button>
-        <button id="presetPilot" type="button">Small pilot</button>
-        <button id="presetNeighbourhood" type="button">Neighbourhood scale</button>
-        <button id="presetClear" type="button">Clear all</button>
-        <button id="printBtn" type="button">Print summary</button>
-      </div>
-    </div>
 
     <div class="planner-switch-bar">
       <div class="tabs mode-tabs" role="group" aria-label="Planner mode">
@@ -231,10 +242,14 @@
     </div>
 
     <div class="kpi-grid" id="kpis">
-      <div class="kpi"><small>Budget</small><strong id="kpiCost">₹0</strong><span id="kpiCostNote">Budget cap active</span></div>
-      <div class="kpi"><small>Exposure</small><strong id="kpiRisk">0 of 65</strong><span id="kpiPop">Census baseline: —</span></div>
-      <div class="kpi"><small>Shade</small><strong id="kpiShade">0 m²</strong><span id="kpiShadeSub">0 m shaded walkway</span></div>
-      <div class="kpi"><small>Roof performance</small><strong id="kpiRoof">0 m²</strong><span id="kpiWatts">0 kW avoided under peak sun</span></div>
+      <div class="kpi"><small>Budget</small><strong id="kpiCost">₹0</strong><span id="kpiCostNote">Budget cap
+          active</span></div>
+      <div class="kpi"><small>Exposure</small><strong id="kpiRisk">0 of 65</strong><span id="kpiPop">Census baseline:
+          —</span></div>
+      <div class="kpi"><small>Shade</small><strong id="kpiShade">0 m²</strong><span id="kpiShadeSub">0 m shaded
+          walkway</span></div>
+      <div class="kpi"><small>Roof performance</small><strong id="kpiRoof">0 m²</strong><span id="kpiWatts">0 kW avoided
+          under peak sun</span></div>
     </div>
 
     <div id="tempBanner" class="temp-banner" role="status"></div>
@@ -247,7 +262,15 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Strategy</th><th>Mix (T / C / R)</th><th>Est. Cost</th><th>Shade Area</th><th>Cool Roofs</th><th>High-Risk Reached</th><th>Daytime Peak Sensitivity</th></tr>
+            <tr>
+              <th>Strategy</th>
+              <th>Mix (T / C / R)</th>
+              <th>Est. Cost</th>
+              <th>Shade Area</th>
+              <th>Cool Roofs</th>
+              <th>High-Risk Reached</th>
+              <th>Daytime Peak Sensitivity</th>
+            </tr>
           </thead>
           <tbody id="compareRows"></tbody>
         </table>
@@ -259,16 +282,28 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>#</th><th>Intervention</th><th>Source</th><th>Ward &amp; Zone</th><th>Heat Anomaly</th><th>Risk</th><th>Individual Impact</th><th>Est. Cost</th><th>Details &amp; Field Check</th><th></th></tr>
+            <tr>
+              <th>#</th>
+              <th>Intervention</th>
+              <th>Source</th>
+              <th>Ward &amp; Zone</th>
+              <th>Heat Anomaly</th>
+              <th>Risk</th>
+              <th>Individual Impact</th>
+              <th>Est. Cost</th>
+              <th>Details &amp; Field Check</th>
+              <th></th>
+            </tr>
           </thead>
           <tbody id="scheduleRows"></tbody>
           <tfoot id="scheduleTotal"></tfoot>
         </table>
       </div>
     </details>
+    </div>
   </section>
 
-  <section id="drivers" class="card">
+  <section id="drivers" class="card tab-panel tab-hidden">
     <div class="section-head">
       <div>
         <small>WHY HEAT SPIKES HERE</small>
@@ -281,7 +316,8 @@
     <div class="layout" id="wards">
       <div class="map-box">
         <div class="bar"><b>Neighbourhood heat &amp; context</b><small>N ↑</small></div>
-        <svg id="map" viewBox="0 0 500 534" aria-label="Surface temperature and context by historical Bengaluru ward"></svg>
+        <svg id="map" viewBox="0 0 500 534"
+          aria-label="Surface temperature and context by historical Bengaluru ward"></svg>
         <div class="legend">−1°C <span></span> 0 <span></span> +1°C</div>
         <p id="caption"></p>
       </div>
@@ -294,7 +330,13 @@
         </div>
         <p id="mean"></p>
         <table>
-          <thead><tr><th>Local factor</th><th>Neighbourhood</th><th>7-ward mean</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Local factor</th>
+              <th>Neighbourhood</th>
+              <th>7-ward mean</th>
+            </tr>
+          </thead>
           <tbody id="context"></tbody>
         </table>
         <div id="contextPanel"></div>
@@ -302,7 +344,7 @@
     </div>
   </section>
 
-  <section id="bengaluru" class="card">
+  <section id="bengaluru" class="card tab-panel tab-hidden">
     <div class="section-head">
       <div>
         <small>CITYWIDE THERMAL &amp; CENSUS ATLAS · 198 WARDS</small>
@@ -344,17 +386,21 @@
           <div id="cityLegend" class="city-legend"></div>
           <div class="city-toggles">
             <label class="inline-opt"><input id="cityBorders" type="checkbox" checked> Ward borders</label>
-            <label class="inline-opt"><input id="cityPilotHighlight" type="checkbox" checked> Yeshwanthpur 7-ward pilot</label>
+            <label class="inline-opt"><input id="cityPilotHighlight" type="checkbox" checked> Yeshwanthpur 7-ward
+              pilot</label>
           </div>
         </div>
         <div class="city-viewport">
           <div id="cityStage" class="city-stage">
             <canvas id="cityHeatCanvas" aria-label="Continuous 274 m hot-to-cold thermal heatmap of Bengaluru"></canvas>
-            <svg id="citySvg" viewBox="0 0 600 586.3" aria-label="Interactive ward boundaries across all 198 BBMP wards in Bengaluru"></svg>
+            <svg id="citySvg" viewBox="0 0 600 586.3"
+              aria-label="Interactive ward boundaries across all 198 BBMP wards in Bengaluru"></svg>
           </div>
           <div id="cityHoverTip" class="city-hover-tip" hidden></div>
         </div>
-        <p class="city-scope-note">Smooth ~274 m surface temperature &amp; weather heatmap across all 198 BBMP wards (8 daytime + 8 nighttime NASA ECOSTRESS V002 passes, Open-Meteo ERA5 weather, ESA WorldCover 10 m, Census 2011). Hover anywhere for local °C + Census density, or click a ward.</p>
+        <p class="city-scope-note">Smooth ~274 m surface temperature &amp; weather heatmap across all 198 BBMP wards (8
+          daytime + 8 nighttime NASA ECOSTRESS V002 passes, Open-Meteo ERA5 weather, ESA WorldCover 10 m, Census 2011).
+          Hover anywhere for local °C + Census density, or click a ward.</p>
       </div>
 
       <div class="city-side-panel">
@@ -404,8 +450,10 @@
                   <option value="1.25">1.25×</option>
                 </select>
               </label>
-              <label class="toggle-check"><input id="wardGrown" type="checkbox" autocomplete="off"><span>Year 5 canopy</span></label>
-              <label class="toggle-check" title="Keep same sites locked across Afternoon/Night & Year 5"><input id="wardLockPlan" type="checkbox" checked autocomplete="off"><span>Lock sites</span></label>
+              <label class="toggle-check"><input id="wardGrown" type="checkbox" autocomplete="off"><span>Year 5
+                  canopy</span></label>
+              <label class="toggle-check" title="Keep same sites locked across Afternoon/Night & Year 5"><input
+                  id="wardLockPlan" type="checkbox" checked autocomplete="off"><span>Lock sites</span></label>
             </div>
             <div class="ward-preset-btns">
               <button id="wardRunPlanBtn" type="button">Apply ₹ plan</button>
@@ -414,7 +462,8 @@
           </div>
 
           <div id="wardBudgetBar" class="ward-mode-panel mode-active">
-            <label>₹ Cap <input id="wardBudgetInput" type="number" min="0" step="1000" value="100000" autocomplete="off" aria-label="Ward budget cap in rupees"></label>
+            <label>₹ Cap <input id="wardBudgetInput" type="number" min="0" step="1000" value="100000" autocomplete="off"
+                aria-label="Ward budget cap in rupees"></label>
             <label>Strategy
               <select id="wardStrategy" autocomplete="off" aria-label="Ward planning strategy">
                 <option value="mixed" selected>Mixed (trees, walkways, roofs)</option>
@@ -425,10 +474,14 @@
             <details class="rate-popover">
               <summary>Rates</summary>
               <div class="rate-fields">
-                <label>₹ / tree<input id="wardTreeRate" type="number" min="1" step="any" value="2500" autocomplete="off"></label>
-                <label>₹ / corridor m<input id="wardPathRate" type="number" min="1" step="any" value="3500" autocomplete="off"></label>
-                <label>₹ / roof m²<input id="wardRoofRate" type="number" min="1" step="any" value="250" autocomplete="off"></label>
-                <label>₹ / pavement m²<input id="wardPavementRate" type="number" min="1" step="any" value="400" autocomplete="off"></label>
+                <label>₹ / tree<input id="wardTreeRate" type="number" min="1" step="any" value="2500"
+                    autocomplete="off"></label>
+                <label>₹ / corridor m<input id="wardPathRate" type="number" min="1" step="any" value="3500"
+                    autocomplete="off"></label>
+                <label>₹ / roof m²<input id="wardRoofRate" type="number" min="1" step="any" value="250"
+                    autocomplete="off"></label>
+                <label>₹ / pavement m²<input id="wardPavementRate" type="number" min="1" step="any" value="400"
+                    autocomplete="off"></label>
               </div>
             </details>
             <span id="wardBudgetStatus" class="budget-status"></span>
@@ -442,10 +495,14 @@
                 <option value="walkways">Walkway comfort first</option>
               </select>
             </label>
-            <label>Trees: <b id="wardTreesVal">1</b><input id="wardTreesCount" type="range" min="0" max="24" step="1" value="1" autocomplete="off"></label>
-            <label>Corridors: <b id="wardCorridorsVal">1</b><input id="wardCorridorsCount" type="range" min="0" max="15" step="1" value="1" autocomplete="off"></label>
-            <label>Roofs: <b id="wardRoofsVal">1</b><input id="wardRoofsCount" type="range" min="0" max="20" step="1" value="1" autocomplete="off"></label>
-            <label class="toggle-check"><input id="wardEnforceCap" type="checkbox" autocomplete="off"><span>Enforce ₹ cap</span></label>
+            <label>Trees: <b id="wardTreesVal">1</b><input id="wardTreesCount" type="range" min="0" max="24" step="1"
+                value="1" autocomplete="off"></label>
+            <label>Corridors: <b id="wardCorridorsVal">1</b><input id="wardCorridorsCount" type="range" min="0" max="15"
+                step="1" value="1" autocomplete="off"></label>
+            <label>Roofs: <b id="wardRoofsVal">1</b><input id="wardRoofsCount" type="range" min="0" max="20" step="1"
+                value="1" autocomplete="off"></label>
+            <label class="toggle-check"><input id="wardEnforceCap" type="checkbox" autocomplete="off"><span>Enforce ₹
+                cap</span></label>
           </div>
 
           <div class="ward-sim-bar">
@@ -461,10 +518,12 @@
               <button id="wardRestoreRemoved" type="button" hidden>Restore removed</button>
             </div>
           </div>
-          <p id="wardSimHint" class="ward-sim-hint" role="status">Inspect mode: click any 70 m zone to compare Before vs After, or pick a tool above to add or remove interventions.</p>
+          <p id="wardSimHint" class="ward-sim-hint" role="status">Inspect mode: click any 70 m zone to compare Before vs
+            After, or pick a tool above to add or remove interventions.</p>
           <div id="wardNightWhatIf" class="ward-night-whatif" hidden>
             <label>Night what-if · Assume treated surfaces are
-              <select id="wardNightContrast" autocomplete="off" aria-label="Night what-if surface contrast for ward simulator">
+              <select id="wardNightContrast" autocomplete="off"
+                aria-label="Night what-if surface contrast for ward simulator">
                 <option value="0">unchanged (0°C)</option>
                 <option value="0.5">0.5°C cooler</option>
                 <option value="1" selected>1°C cooler</option>
@@ -478,7 +537,8 @@
             </div>
           </div>
           <div id="wardHeatLegend" class="ward-heat-legend">
-            <span class="ramp"></span><span>Surface temperature vs. Bengaluru mean · Cooler to Hotter · Grey = incomplete</span>
+            <span class="ramp"></span><span>Surface temperature vs. Bengaluru mean · Cooler to Hotter · Grey =
+              incomplete</span>
           </div>
           <div class="ward-compare-maps">
             <div class="map-pane">
@@ -487,7 +547,8 @@
                 <strong id="wardBeforeTemp">—</strong>
               </div>
               <div class="ward-map-wrap">
-                <div id="wardBeforeMap" class="ward-leaflet-map" aria-label="Observed surface heat before cooling interventions in selected Bengaluru ward"></div>
+                <div id="wardBeforeMap" class="ward-leaflet-map"
+                  aria-label="Observed surface heat before cooling interventions in selected Bengaluru ward"></div>
                 <span class="scale-badge">70 m</span>
               </div>
             </div>
@@ -497,7 +558,8 @@
                 <strong id="wardAfterTemp">—</strong>
               </div>
               <div class="ward-map-wrap">
-                <div id="wardLeafletMap" class="ward-leaflet-map" aria-label="Synchronized After cooling scenario map in selected Bengaluru ward"></div>
+                <div id="wardLeafletMap" class="ward-leaflet-map"
+                  aria-label="Synchronized After cooling scenario map in selected Bengaluru ward"></div>
                 <div class="map-key">
                   <span><i class="dot tree"></i> Trees</span>
                   <span><i class="dot corridor"></i> Corridors</span>
@@ -509,12 +571,15 @@
               </div>
             </div>
           </div>
-          <div id="wardCellStats" class="zone-card" role="status">Click any 70 m zone on either map to compare Before and After conditions.</div>
+          <div id="wardCellStats" class="zone-card" role="status">Click any 70 m zone on either map to compare Before
+            and After conditions.</div>
           <div id="wardSimKpis" class="ward-sim-kpis">
             <div><small>Budget</small><strong id="wKpiCost">₹0</strong><span id="wKpiMix">No interventions</span></div>
-            <div><small>Exposure</small><strong id="wKpiRisk">0 high-risk</strong><span id="wKpiPop">Ward census baseline</span></div>
+            <div><small>Exposure</small><strong id="wKpiRisk">0 high-risk</strong><span id="wKpiPop">Ward census
+                baseline</span></div>
             <div><small>Shade</small><strong id="wKpiShade">0 m²</strong><span id="wKpiWalk">0 m walkway</span></div>
-            <div><small>Roof performance</small><strong id="wKpiRoof">0 m²</strong><span id="wKpiWatts">0 kW avoided under peak sun</span></div>
+            <div><small>Roof performance</small><strong id="wKpiRoof">0 m²</strong><span id="wKpiWatts">0 kW avoided
+                under peak sun</span></div>
           </div>
           <div id="wardTempBanner" class="temp-banner" role="status"></div>
           <details id="wardSiteSchedule" class="schedule-details">
@@ -522,7 +587,16 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>#</th><th>Action</th><th>Source</th><th>70 m Zone</th><th>Surface Anomaly</th><th>Peak Drop / Footprint</th><th>Est. Cost</th><th>Remove</th></tr>
+                  <tr>
+                    <th>#</th>
+                    <th>Action</th>
+                    <th>Source</th>
+                    <th>70 m Zone</th>
+                    <th>Surface Anomaly</th>
+                    <th>Peak Drop / Footprint</th>
+                    <th>Est. Cost</th>
+                    <th>Remove</th>
+                  </tr>
                 </thead>
                 <tbody id="wardScheduleRows"></tbody>
                 <tfoot id="wardScheduleTotal"></tfoot>
@@ -530,9 +604,11 @@
             </div>
           </details>
         </div>
-        <div id="cityDetail" class="city-detail" role="status">Hover or click any spot on Bengaluru to inspect local °C, weather context, and Census density.</div>
+        <div id="cityDetail" class="city-detail" role="status">Hover or click any spot on Bengaluru to inspect local °C,
+          weather context, and Census density.</div>
         <div class="city-filter-bar">
-          <input id="citySearch" type="search" placeholder="Search ward # or name..." aria-label="Search Bengaluru wards">
+          <input id="citySearch" type="search" placeholder="Search ward # or name..."
+            aria-label="Search Bengaluru wards">
           <select id="cityTier" aria-label="Filter wards by tier">
             <option value="all">All 198 wards</option>
             <option value="High">High risk only</option>
@@ -553,7 +629,16 @@
         <div class="city-table-wrap">
           <table>
             <thead>
-              <tr><th>#</th><th>Ward</th><th>Risk</th><th>Night</th><th>Day</th><th>Built</th><th>Trees</th><th>/km²</th></tr>
+              <tr>
+                <th>#</th>
+                <th>Ward</th>
+                <th>Risk</th>
+                <th>Night</th>
+                <th>Day</th>
+                <th>Built</th>
+                <th>Trees</th>
+                <th>/km²</th>
+              </tr>
             </thead>
             <tbody id="cityRows"></tbody>
           </table>
@@ -565,8 +650,17 @@
   <footer>
     <details>
       <summary>Data sources, methodology &amp; research citations</summary>
-      <p>Surface temperatures combine 9 matched NASA ECOSTRESS V002 passes (2 afternoon, 7 night, Mar–Apr 2025, 70 m pixels aggregated to 100 m cells where ≥50% coverage is valid). Incomplete cells stay grey and are never assigned fabricated values. Land cover uses ESA WorldCover 2021 and Meta/WRI canopy height. Neighbourhood boundaries are adapted from DataMeet (CC BY-SA 2.5 India) with Census of India 2011 demographics.</p>
-      <p>Cooling magnitudes are calibrated to published field studies: Bengaluru street trees (−15.0°C shaded surface midpoint; Vailshery et al. 2013 found up to −27.5°C road surface and −5.6°C air), urban shade sails/pergolas (−13.0°C shaded hardscape; 11–25°C empirical surface drop, 6–9°C UTCI), Indian high-SRI cool roofs (−12.0°C roof surface midpoint; 10–14°C in Bengaluru, 2–4°C indoor, plus 854 W/m² × +0.30 solar reflection), and cool pavements (−9.0°C coated asphalt; 5–15°C field range, requiring cleaning against dust). Cell-average drops weight each non-overlapping intervention area over 10,000 m². Nighttime has zero direct solar shading or solar-reflection cooling.</p>
+      <p>Surface temperatures combine 9 matched NASA ECOSTRESS V002 passes (2 afternoon, 7 night, Mar–Apr 2025, 70 m
+        pixels aggregated to 100 m cells where ≥50% coverage is valid). Incomplete cells stay grey and are never
+        assigned fabricated values. Land cover uses ESA WorldCover 2021 and Meta/WRI canopy height. Neighbourhood
+        boundaries are adapted from DataMeet (CC BY-SA 2.5 India) with Census of India 2011 demographics.</p>
+      <p>Cooling magnitudes are calibrated to published field studies: Bengaluru street trees (−15.0°C shaded surface
+        midpoint; Vailshery et al. 2013 found up to −27.5°C road surface and −5.6°C air), urban shade sails/pergolas
+        (−13.0°C shaded hardscape; 11–25°C empirical surface drop, 6–9°C UTCI), Indian high-SRI cool roofs (−12.0°C roof
+        surface midpoint; 10–14°C in Bengaluru, 2–4°C indoor, plus 854 W/m² × +0.30 solar reflection), and cool
+        pavements (−9.0°C coated asphalt; 5–15°C field range, requiring cleaning against dust). Cell-average drops
+        weight each non-overlapping intervention area over 10,000 m². Nighttime has zero direct solar shading or
+        solar-reflection cooling.</p>
     </details>
     <p class="credits">SHADE · Urban Heat &amp; Cooling Action Planner · <a href="README.md">User Guide</a></p>
   </footer>
@@ -590,4 +684,5 @@
 <script src="city-rasters.js"></script>
 <script src="ward_sim.js"></script>
 <script src="city.js"></script>
+
 </html>

@@ -1660,6 +1660,19 @@ const bengaluruCity=(()=>{
     [layerSel,censusSel,tierSel,sortSel,pilotCb,bordersCb].forEach(el=>el&&el.addEventListener('change',()=>renderAll(false)));
     if(searchEl)searchEl.addEventListener('input',()=>renderAll(false));
     renderAll(true);
+    let bengaluruShownOnce=Boolean(beforePane&&beforePane.map.getSize().x>0);
+    window.addEventListener('shade:tabchange',e=>{
+      const tab=e.detail?.tab;
+      if(tab==='bengaluru'||tab==='all'){
+        requestAnimationFrame(()=>{
+          if(beforePane)beforePane.map.invalidateSize({animate:false});
+          if(afterPane)afterPane.map.invalidateSize({animate:false});
+          const hasSize=Boolean(beforePane&&beforePane.map.getSize().x>0);
+          renderWardLeaflet(selectedWard,!bengaluruShownOnce,false);
+          if(hasSize)bengaluruShownOnce=true;
+        });
+      }
+    });
   }
 
   return {data,byWard:n=>byNo.get(n)||null,gridTint,wardPixels,cellAt,censusFactor,cellExposure,wardExposureScore,tint,legend,rank,filter,summaryStats,mount}
