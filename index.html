@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HeatLens · Urban Heat &amp; Cooling Solutions</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="context.css">
+
+<header>
+  <b><i>◉</i> HeatLens</b>
+  <span>YESHWANTHPUR · BENGALURU</span>
+  <nav>
+    <a href="#district">Before &amp; After Map</a>
+    <a href="#simulator">Cooling Simulator</a>
+    <a href="#drivers">Drivers &amp; Communities</a>
+  </nav>
+</header>
+
+<main>
+  <div class="hero">
+    <div>
+      <small>URBAN HEAT INTELLIGENCE &amp; COOLING SOLUTIONS</small>
+      <h1>Compare heat hotspots &amp; cooling impact</h1>
+    </div>
+    <div class="controls-bar">
+      <div class="tabs" role="group" aria-label="Time of day">
+        <button id="night" type="button">☾ Night Heat</button>
+        <button id="day" type="button">☼ Afternoon Peak</button>
+        <button id="repeat" type="button">Repeated Night Heat</button>
+      </div>
+      <div class="weather-pill" id="weatherPill">Clear-sky peak · 854 W/m² solar load · Mar–Apr observations</div>
+    </div>
+  </div>
+
+  <section id="district" class="card">
+    <div class="section-head">
+      <div>
+        <small>BEFORE &amp; AFTER · 100 M MICRO-ZONES</small>
+        <h2>District heat comparison</h2>
+      </div>
+      <div class="map-toolbar">
+        <label class="inline-select">Map view
+          <select id="mapLayer" aria-label="District map layer">
+            <option value="heat">Surface Heat Anomaly</option>
+            <option value="risk">Composite Heat Risk</option>
+            <option value="repeat">Repeated Night Heat (0–7)</option>
+            <option value="built">Built-up Surface % (buildings &amp; paving)</option>
+            <option value="trees">Tree Cover %</option>
+          </select>
+        </label>
+        <div class="zoom-tools">
+          <button id="in" type="button" aria-label="Zoom in">+</button>
+          <button id="out" type="button" aria-label="Zoom out">−</button>
+          <button id="zoomZone" type="button">Zoom to zone</button>
+          <button id="home" type="button">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="place-bar" role="group" aria-label="Edit interventions directly on map">
+      <span class="place-label">Edit on map:</span>
+      <button id="toolInspect" type="button" aria-pressed="true">Inspect</button>
+      <button id="toolTree" type="button" aria-pressed="false">+ Plant tree</button>
+      <button id="toolCorridor" type="button" aria-pressed="false">+ Shade corridor</button>
+      <button id="toolRoof" type="button" aria-pressed="false">+ Cool roof</button>
+      <button id="toolPavement" type="button" aria-pressed="false">+ Cool pavement</button>
+      <button id="toolRemove" type="button" aria-pressed="false">− Remove</button>
+      <button id="undoManual" type="button" disabled>Undo</button>
+      <button id="clearManual" type="button" disabled>Clear manual</button>
+      <button id="restoreRemoved" type="button" hidden>Restore removed</button>
+    </div>
+    <p id="placeHint" class="place-hint" role="status">Inspect mode: click any zone to compare before and after, or pick a tool above to add cooling interventions directly on the map.</p>
+
+    <div class="map-grid">
+      <div class="map-col">
+        <div id="heatLegend"></div>
+        <div id="nightWhatIf" hidden>
+          <label>Night what-if · Assume treated surfaces are
+            <select id="nightContrast">
+              <option value="0">unchanged</option>
+              <option value="0.5">0.5°C cooler</option>
+              <option value="1" selected>1°C cooler</option>
+              <option value="2">2°C cooler</option>
+            </select>
+          </label>
+          <span id="nightSummary" role="status"></span>
+          <button type="button" id="showNightPeak" hidden>Inspect largest change</button>
+        </div>
+        <div class="compare-maps">
+          <div class="map-pane">
+            <div class="pane-head">
+              <b>Before · Observed surface</b>
+              <strong id="beforeTemp">—</strong>
+            </div>
+            <div class="viewport">
+              <canvas id="beforeMap" aria-label="Observed satellite surface heat before interventions"></canvas>
+              <span class="scale-badge" id="scaleBefore"></span>
+            </div>
+          </div>
+          <div class="map-pane">
+            <div class="pane-head">
+              <b id="afterLabel">After · Cooling scenario</b>
+              <strong id="afterTemp">—</strong>
+            </div>
+            <div class="viewport">
+              <canvas id="city" tabindex="0" aria-label="Synchronized district map with cooling interventions"></canvas>
+              <div class="map-key" id="mapKey">
+                <span><i class="dot tree"></i> Trees</span>
+                <span><i class="dot corridor"></i> Corridors</span>
+                <span><i class="dot shade"></i> Shade</span>
+                <span><i class="dot roof"></i> Cool roofs</span>
+                <span><i class="dot pavement"></i> Cool pavement</span>
+              </div>
+              <span class="scale-badge" id="scale"></span>
+            </div>
+          </div>
+        </div>
+        <div id="cellStats" class="zone-card" role="status">Click any zone on either map or pick a hotspot to compare before and after conditions.</div>
+      </div>
+
+      <aside class="hotspots-panel">
+        <div class="panel-title">
+          <h3>Top high-risk micro-zones</h3>
+          <small>Scored 0–100 across 244 complete zones (Heat 45 + Built/Low-tree 30 + Population 25)</small>
+        </div>
+        <div id="hotspotList" class="hotspot-list"></div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="simulator" class="card">
+    <div class="section-head">
+      <div>
+        <small>RESEARCH-CALIBRATED INTERVENTIONS &amp; BUDGET</small>
+        <h2>Cooling impact simulator</h2>
+      </div>
+      <div class="preset-tools">
+        <button id="presetRupee" type="button">₹1 lakh pilot</button>
+        <button id="presetPilot" type="button">Small pilot</button>
+        <button id="presetNeighbourhood" type="button">Neighbourhood scale</button>
+        <button id="presetClear" type="button">Clear all</button>
+        <button id="printBtn" type="button">Print summary</button>
+      </div>
+    </div>
+
+    <div class="planner-switch-bar">
+      <div class="tabs mode-tabs" role="group" aria-label="Planner mode">
+        <button id="modeBudget" type="button" aria-pressed="true">Budget Cap Mode</button>
+        <button id="modeCounts" type="button" aria-pressed="false">Custom Count Mode</button>
+      </div>
+      <label class="inline-opt">Target boundary
+        <select id="boundary" aria-label="Planning boundary">
+          <option value="all">Entire district (320 zones)</option>
+          <option value="market">Yeshwanthpur APMC Market only</option>
+          <option value="apmc500">APMC &amp; surrounding streets (500 m)</option>
+          <option value="highrisk">High-risk zones only (Risk ≥ 65)</option>
+        </select>
+      </label>
+      <div class="shared-opts">
+        <label class="inline-opt">Effect assumption
+          <select id="researchScale" aria-label="Cooling effect assumption">
+            <option value="0.75">Lower-effect assumption (0.75×)</option>
+            <option value="1" selected>Reference assumption (1.0×)</option>
+            <option value="1.25">Higher-effect assumption (1.25×)</option>
+          </select>
+        </label>
+        <label class="toggle-check">
+          <input id="grown" type="checkbox">
+          <span>Year 5 canopy (6 m)</span>
+        </label>
+        <label class="toggle-check" title="Keep exact same sites locked when toggling Afternoon/Night or Year 5 growth">
+          <input id="lockPlan" type="checkbox" checked>
+          <span>Lock sites across views</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="budget-bar mode-panel" id="budgetBar">
+      <label>Budget cap (₹)<input id="cap" type="number" min="0" step="100" value="100000"></label>
+      <label>Strategy
+        <select id="strategy">
+          <option value="mixed">Mixed (trees, walkways, roofs)</option>
+          <option value="economy">Best cooling per rupee</option>
+          <option value="maximum">Maximum shade first</option>
+        </select>
+      </label>
+      <button id="applyBudget" type="button">Apply budget plan</button>
+      <details class="rate-popover">
+        <summary>Edit indicative rates</summary>
+        <div class="rate-fields">
+          <label>₹ / tree<input id="treeRate" type="number" min="1" step="any" value="2500"></label>
+          <label>₹ / corridor m<input id="pathRate" type="number" min="1" step="any" value="3500"></label>
+          <label>₹ / roof m²<input id="roofRate" type="number" min="1" step="any" value="250"></label>
+          <label>₹ / pavement m² (exp.)<input id="pavementRate" type="number" min="1" step="any" value="400"></label>
+        </div>
+      </details>
+      <span id="budgetStatus" class="budget-status"></span>
+    </div>
+
+    <div class="sim-controls mode-panel" id="simControls">
+      <label>Selection priority
+        <select id="focus">
+          <option value="risk">High-risk &amp; hot zones first</option>
+          <option value="heat">Hottest surface spikes first</option>
+          <option value="walkways">Walkway comfort first</option>
+        </select>
+      </label>
+      <label>Trees: <b id="treesVal">1</b>
+        <input id="treesCount" type="range" min="0" max="24" step="1" value="1">
+      </label>
+      <label>Shade corridors: <b id="corridorsVal">1</b>
+        <input id="corridorsCount" type="range" min="0" max="15" step="1" value="1">
+      </label>
+      <label>Cool roofs: <b id="roofsVal">1</b>
+        <input id="roofsCount" type="range" min="0" max="20" step="1" value="1">
+      </label>
+      <label class="toggle-check">
+        <input id="capCounts" type="checkbox">
+        <span>Enforce ₹ budget cap</span>
+      </label>
+    </div>
+
+    <div class="kpi-grid" id="kpis">
+      <div class="kpi"><small>Budget</small><strong id="kpiCost">₹0</strong><span id="kpiCostNote">Budget cap active</span></div>
+      <div class="kpi"><small>Exposure</small><strong id="kpiRisk">0 of 65</strong><span id="kpiPop">Census baseline: —</span></div>
+      <div class="kpi"><small>Shade</small><strong id="kpiShade">0 m²</strong><span id="kpiShadeSub">0 m shaded walkway</span></div>
+      <div class="kpi"><small>Roof performance</small><strong id="kpiRoof">0 m²</strong><span id="kpiWatts">0 kW avoided under peak sun</span></div>
+    </div>
+
+    <div id="tempBanner" class="temp-banner" role="status"></div>
+    <p id="actionSummary" class="summary-note" role="status"></p>
+
+    <div id="researchStrip" class="research-grid"></div>
+
+    <details id="strategyCompare" class="schedule-details">
+      <summary>Compare all 3 budget strategies at this ₹ cap &amp; boundary</summary>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Strategy</th><th>Mix (T / C / R)</th><th>Est. Cost</th><th>Shade Area</th><th>Cool Roofs</th><th>High-Risk Reached</th><th>Daytime Peak Sensitivity</th></tr>
+          </thead>
+          <tbody id="compareRows"></tbody>
+        </table>
+      </div>
+    </details>
+
+    <details id="siteSchedule" class="schedule-details">
+      <summary>Selected &amp; manual interventions — individual impact, sources &amp; field checks</summary>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Intervention</th><th>Source</th><th>Ward &amp; Zone</th><th>Heat Anomaly</th><th>Risk</th><th>Individual Impact</th><th>Est. Cost</th><th>Details &amp; Field Check</th><th></th></tr>
+          </thead>
+          <tbody id="scheduleRows"></tbody>
+          <tfoot id="scheduleTotal"></tfoot>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section id="drivers" class="card">
+    <div class="section-head">
+      <div>
+        <small>WHY HEAT SPIKES HERE</small>
+        <h2>Land-use drivers &amp; vulnerable communities</h2>
+      </div>
+    </div>
+
+    <div id="driverCards" class="driver-grid"></div>
+
+    <div class="layout" id="wards">
+      <div class="map-box">
+        <div class="bar"><b>Neighbourhood heat &amp; context</b><small>N ↑</small></div>
+        <svg id="map" viewBox="0 0 500 534" aria-label="Surface temperature and context by historical Bengaluru ward"></svg>
+        <div class="legend">−1°C <span></span> 0 <span></span> +1°C</div>
+        <p id="caption"></p>
+      </div>
+      <div class="ward-box">
+        <small id="number"></small>
+        <select id="ward" aria-label="Choose neighbourhood"></select>
+        <div class="metrics">
+          <div><strong id="temp"></strong>Surface mean</div>
+          <div><strong id="diff"></strong>vs. 7-ward mean</div>
+        </div>
+        <p id="mean"></p>
+        <table>
+          <thead><tr><th>Local factor</th><th>Neighbourhood</th><th>7-ward mean</th></tr></thead>
+          <tbody id="context"></tbody>
+        </table>
+        <div id="contextPanel"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <details>
+      <summary>Data sources, methodology &amp; research citations</summary>
+      <p>Surface temperatures combine 9 matched NASA ECOSTRESS V002 passes (2 afternoon, 7 night, Mar–Apr 2025, 70 m pixels aggregated to 100 m cells where ≥50% coverage is valid). Incomplete cells stay grey and are never assigned fabricated values. Land cover uses ESA WorldCover 2021 and Meta/WRI canopy height. Neighbourhood boundaries are adapted from DataMeet (CC BY-SA 2.5 India) with Census of India 2011 demographics.</p>
+      <p>Cooling magnitudes are calibrated to published field studies: Bengaluru street trees (−15.0°C shaded surface midpoint; Vailshery et al. 2013 found up to −27.5°C road surface and −5.6°C air), urban shade sails/pergolas (−13.0°C shaded hardscape; 11–25°C empirical surface drop, 6–9°C UTCI), Indian high-SRI cool roofs (−12.0°C roof surface midpoint; 10–14°C in Bengaluru, 2–4°C indoor, plus 854 W/m² × +0.30 solar reflection), and cool pavements (−9.0°C coated asphalt; 5–15°C field range, requiring cleaning against dust). Cell-average drops weight each non-overlapping intervention area over 10,000 m². Nighttime has zero direct solar shading or solar-reflection cooling.</p>
+    </details>
+    <p class="credits">HeatLens · Urban Heat Intelligence &amp; Cooling Solutions · <a href="README.md">Project guide</a></p>
+  </footer>
+</main>
+
+<script src="evidence.js"></script>
+<script src="model.js"></script>
+<script src="context.js"></script>
+<script src="geometry.js"></script>
+<script src="streets.js"></script>
+<script src="shade.js"></script>
+<script src="thermal-data.js"></script>
+<script src="thermal.js"></script>
+<script src="cooling.js"></script>
+<script src="budget.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</html>

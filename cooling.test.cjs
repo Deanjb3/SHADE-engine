@@ -1,0 +1,72 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {shade}=require('./shade.js')
+const {cooling,summarizeCooling,simulateInterventions,itemContribution,RESEARCH_COOLING}=require('./cooling.js')
+const path={a:[90,50],b:[110,50]}
+test('R1 R4 • explicit night what-if weights area, leaves solar benefits zero and skips incomplete observations',()=>{
+  const items=[{a:[50,50],roof:{area:200}},path,path]
+  const scenario=simulateInterventions({items,day:false,nightContrast:1,lookup:x=>x<100?{id:'west',temp:25}:null})
+  assert.equal(scenario.cells.size,1)
+  const row=scenario.cells.get('west')
+  assert.equal(row.drop,.023)
+  assert.equal(row.after,24.977)
+  assert.equal(row.watts,0)
+  assert.equal(scenario.shadedWalkMetres,0)
+  assert.equal(scenario.totalShadeArea,0)
+  assert.equal(scenario.excluded,30)
+})
+const lookup=(x,y)=>({id:x<100?'west':'east',temp:34,delta:.5,riskTier:'High'})
+test('R4 • split a crossing corridor between cells and count overlapping tree shade once',()=>{
+  const shadow=shade([path,{a:[95,50]}],false,true)
+  const result=cooling(shadow.cells,5,lookup)
+  assert.equal(result.cells.size,2)
+  assert.equal(result.cells.get('west').area,30)
+  assert.equal(result.cells.get('west').drop,.015)
+  assert.equal(result.cells.get('east').after,33.985)
+})
+test('R1 R4 • do not infer cooling for incomplete cells, outside grid, night or cleared plans',()=>{
+  const result=cooling(new Set(['1,2','5,4']),5,x=>x<3?null:{id:'unknown',temp:null})
+  assert.equal(result.excluded,.5)
+  assert.equal(result.cells.size,0)
+  assert.equal(cooling(shade([path],false,false).cells,5,lookup).cells.size,0)
+  assert.equal(cooling(shade([],false,true).cells,5,lookup).cells.size,0)
+  assert.equal(cooling(shade([path],true,true).cells,0,lookup).cells.get('west').drop,0)
+})
+test('R4 • unified cooling combines shade and cool roofs into KPIs',()=>{
+  const shadow=shade([path],false,true)
+  const result=cooling(shadow.cells,5,lookup,{roofs:[{a:[50,50],roof:{area:100,id:1}}],roofContrast:3})
+  const kpi=summarizeCooling(result,20)
+  assert.equal(kpi.cellsCooled,2)
+  assert.equal(kpi.totalRoofArea,100)
+  assert.equal(kpi.totalWatts,25620)
+  assert.equal(kpi.highRiskZones,2)
+  assert.equal(kpi.shadedWalkMetres,20)
+  const noRoofTemp=cooling(new Set(),5,lookup,{roofs:[{a:[50,50],roof:{area:100,id:1}}]})
+  assert.equal(noRoofTemp.cells.get('west').drop,0)
+  assert.equal(noRoofTemp.cells.get('west').watts,25620)
+  const nightZero=cooling(shadow.cells,5,lookup,{roofs:[{a:[50,50],roof:{area:100,id:1}}],day:false})
+  assert.equal(nightZero.cells.size,0)
+})
+test('R4 • research-calibrated simulateInterventions avoids double counting and respects night zero',()=>{
+  const items=[
+    {a:[50,50]},
+    {a:[40,50],b:[60,50]},
+    {a:[40,50],b:[60,50],pavement:true},
+    {a:[50,50],roof:{area:100,id:7}}
+  ]
+  const dayRes=simulateInterventions({items,grown:false,day:true,scale:1,lookup})
+  const row=dayRes.cells.get('west')
+  assert.equal(RESEARCH_COOLING.tree.surface,15)
+  assert.equal(RESEARCH_COOLING.corridor.surface,13)
+  assert.equal(RESEARCH_COOLING.roof.surface,12)
+  assert.equal(RESEARCH_COOLING.pavement.surface,9)
+  assert.ok(row.drop>0.18&&row.watts===25620)
+  assert.equal(dayRes.totalPavementArea+dayRes.totalShadeArea>0,true)
+  const nightRes=simulateInterventions({items,grown:false,day:false,scale:1,lookup})
+  assert.equal(nightRes.cells.size,0)
+  assert.equal(nightRes.shadedWalkMetres,0)
+  assert.ok(nightRes.footprintArea>0)
+  const treeShare=itemContribution(items[0],{grown:false,day:true,scale:1})
+  const roofShare=itemContribution(items[3],{grown:false,day:true,scale:1})
+  assert.ok(treeShare.localDrop===15&&treeShare.zoneDrop<0.02&&roofShare.zoneDrop>treeShare.zoneDrop)
+})

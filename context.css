@@ -1,0 +1,5 @@
+#wardLayer{width:100%;font-size:14px;border:1px solid #bacdc5;border-radius:10px;padding:8px 10px;margin:8px 0 4px}
+.legend .contextScale{width:48%;background:linear-gradient(90deg,hsl(167 44% 94%),hsl(167 44% 56%))}
+.overlap-box{border-radius:12px;background:#eff5ea;padding:14px;font-size:13.5px;margin-top:10px}
+.overlap-box p{margin:6px 0 8px;font-size:12.5px}
+.overlap-box div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid #dbe6db}
