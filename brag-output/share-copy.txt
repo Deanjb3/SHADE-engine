@@ -1,1 +1,0 @@
-SHADE maps urban heat disparities across all 198 Bengaluru wards using NASA ECOSTRESS passes, ESA land cover, and 1.11M Overture building footprints—letting planners place trees, sun-aligned shade corridors, and cool roofs directly on real streets under live ₹ budgets. Runs 100% offline in any browser: github.com/Deanjb3/SHADE-engine (Team 20 · B.O.A.T · CODE4CLIMATE)

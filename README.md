@@ -7,8 +7,6 @@
 
 It runs **100% offline in the browser** (`index.html`, no build step or backend server required) and integrates NASA ECOSTRESS satellite thermal imagery, ESA WorldCover `10 m` land cover, Census of India demographics, Open-Meteo ERA5 meteorology, and Overture Maps building/road footprints.
 
-> **Project Demo Video:** [`brag-output/brag.mp4`](brag-output/brag.mp4) (rendered showcase of live SHADE workflows)
-
 ---
 
 ## Step-by-Step Workflow & Procedure
