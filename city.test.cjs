@@ -1,0 +1,69 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const city = require('./city.js')
+
+test('Citywide dataset includes all 198 BBMP wards with UTM areas, ERA5 weather, and 2025-2026 thermal passes', () => {
+  const s = city.summaryStats()
+  assert.equal(s.wardCount, 198)
+  assert.ok(s.totalAreaKm2 > 700 && s.totalAreaKm2 < 730, `Unexpected area ${s.totalAreaKm2}`)
+  assert.equal(s.totalPop, 8443675)
+  assert.equal(s.dayPassCount, 8)
+  assert.equal(s.nightPassCount, 8)
+  assert.equal(s.high + s.mod + s.low, 198)
+  assert.ok(s.high > 20)
+  assert.ok(s.dayRefC > 34 && s.nightRefC < s.dayRefC)
+  assert.ok(s.weather.day.airTempMean > s.weather.night.airTempMean)
+  assert.ok(s.weather.day.solarMean > 0 && s.weather.night.solarMean === 0)
+  assert.deepEqual(s.rasterShape, { w: 507, h: 495, cellM: 70 })
+})
+
+test('198-ward empirical drivers show strong built-up warming and tree cooling', () => {
+  const c = city.summaryStats().correlations
+  assert.ok(c.nightBuilt > 0.7, `nightBuilt ${c.nightBuilt}`)
+  assert.ok(c.nightTree < -0.5, `nightTree ${c.nightTree}`)
+  assert.ok(c.nightDensity > 0.55, `nightDensity ${c.nightDensity}`)
+  assert.ok(c.dayTree < -0.5, `dayTree ${c.dayTree}`)
+})
+
+test('Native 70 m ward pixels decode accurately for Leaflet heat, built-up, and tree overlays across wards', () => {
+  for (const wno of [1, 68, 135, 150]) {
+    const w = city.byWard(wno)
+    assert.ok(w && Array.isArray(w.rings) && w.rings.length > 0 && w.bbox.length === 4)
+    const pts = city.wardPixels(wno)
+    assert.ok(pts.length > 50, `Expected >50 70m pixels for W${wno}, got ${pts.length}`)
+    const sample = pts[Math.floor(pts.length / 2)]
+    assert.ok(sample.lat > 12.8 && sample.lat < 13.2)
+    assert.ok(sample.lon > 77.4 && sample.lon < 77.85)
+    assert.ok(pts.some(p => p.built !== null && p.built >= 0 && p.built <= 100))
+    assert.ok(pts.some(p => p.tree !== null && p.tree >= 0 && p.tree <= 100))
+    assert.ok(pts.some(p => Number.isFinite(p.dayTemp) && Number.isFinite(p.nightTemp)))
+  }
+})
+
+test('274 m thermal heatmap cells and Census exposure weighting behave accurately', () => {
+  const { nx, ny } = city.summaryStats().heatmapShape
+  assert.equal(nx, 128)
+  assert.equal(ny, 125)
+  const mid = city.cellAt(64, 62)
+  assert.ok(mid && mid.ward, 'Center grid cell must belong to a BBMP ward')
+  assert.ok(Number.isFinite(mid.dayTemp) && Number.isFinite(mid.nightTemp))
+  assert.ok(city.cellAt(-1, 0) === null && city.cellAt(nx, 0) === null)
+
+  const wLow = city.byWard(38)
+  const wHigh = city.byWard(134)
+  assert.ok(city.censusFactor(wHigh, 'density') > city.censusFactor(wLow, 'density'))
+  assert.ok(city.cellExposure(1.0, wHigh, 'density') > city.cellExposure(1.0, wLow, 'density'))
+})
+
+test('Yeshwanthpur 7-ward pilot subset and triage filtering behave consistently', () => {
+  const pilot = city.filter({ pilotOnly: true })
+  assert.deepEqual(pilot.map(w => w.ward).sort((a, b) => a - b), [38, 42, 43, 44, 66, 67, 68])
+  const search = city.filter({ query: 'Padarayanapura' })
+  assert.equal(search.length, 1)
+  assert.equal(search[0].ward, 135)
+  const w68 = city.byWard(68)
+  assert.ok(w68 && w68.pilot)
+  for (const layer of ['night', 'day', 'exposure', 'risk', 'built', 'trees', 'density']) {
+    assert.match(city.tint(w68, layer), /^#[0-9a-f]{6}$/)
+  }
+})

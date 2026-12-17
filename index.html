@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HeatLens · Urban Heat &amp; Cooling Solutions</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="context.css">
 
@@ -13,6 +14,7 @@
     <a href="#district">Before &amp; After Map</a>
     <a href="#simulator">Cooling Simulator</a>
     <a href="#drivers">Drivers &amp; Communities</a>
+    <a href="#bengaluru">Bengaluru (198 Wards)</a>
   </nav>
 </header>
 
@@ -292,6 +294,133 @@
     </div>
   </section>
 
+  <section id="bengaluru" class="card">
+    <div class="section-head">
+      <div>
+        <small>CITYWIDE HEATMAP · WEATHER (HOT ↔ COLD) × CENSUS VULNERABILITY · 198 WARDS</small>
+        <h2>Bengaluru Interactive Weather &amp; Census Heatmap</h2>
+      </div>
+      <div class="map-toolbar">
+        <label class="inline-select">Heatmap view
+          <select id="cityLayer" aria-label="Bengaluru heatmap layer">
+            <option value="day" selected>Afternoon Weather Heat (Hot ↔ Cold °C)</option>
+            <option value="night">Nighttime Heat Retention (Hot ↔ Cold °C)</option>
+            <option value="exposure">Census × Heat Exposure Heatmap</option>
+            <option value="risk">Composite Ward Heat Risk (0–100)</option>
+            <option value="built">Built-Up Surface % (ESA 10 m)</option>
+            <option value="trees">Tree Cover Cooling % (ESA 10 m)</option>
+          </select>
+        </label>
+        <label class="inline-select">Census weighting
+          <select id="cityCensusWeight" aria-label="Census weighting for Bengaluru heatmap">
+            <option value="none" selected>None (Pure Weather °C)</option>
+            <option value="density">Blend Population Density (/km²)</option>
+            <option value="child">Blend Children Aged 0–6 (/km²)</option>
+            <option value="worker">Blend Resident Workers (/km²)</option>
+          </select>
+        </label>
+        <div class="zoom-tools">
+          <button id="cityZoomIn" type="button" aria-label="Zoom in Bengaluru heatmap">+</button>
+          <button id="cityZoomOut" type="button" aria-label="Zoom out Bengaluru heatmap">−</button>
+          <button id="cityZoomReset" type="button">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="cityHeadline" class="kpi-grid"></div>
+    <div id="cityWeatherBanner" class="city-weather-banner" role="status"></div>
+
+    <div class="city-grid">
+      <div class="city-map-panel">
+        <div class="city-bar-top">
+          <div id="cityLegend" class="city-legend"></div>
+          <div class="city-toggles">
+            <label class="inline-opt"><input id="cityBorders" type="checkbox" checked> Ward borders</label>
+            <label class="inline-opt"><input id="cityPilotHighlight" type="checkbox" checked> Yeshwanthpur 7-ward pilot</label>
+          </div>
+        </div>
+        <div class="city-viewport">
+          <div id="cityStage" class="city-stage">
+            <canvas id="cityHeatCanvas" aria-label="Continuous 274 m hot-to-cold thermal heatmap of Bengaluru"></canvas>
+            <svg id="citySvg" viewBox="0 0 600 586.3" aria-label="Interactive ward boundaries across all 198 BBMP wards in Bengaluru"></svg>
+          </div>
+          <div id="cityHoverTip" class="city-hover-tip" hidden></div>
+        </div>
+        <p class="city-scope-note">Smooth ~274 m surface temperature &amp; weather heatmap across all 198 BBMP wards (8 daytime + 8 nighttime NASA ECOSTRESS V002 passes, Open-Meteo ERA5 weather, ESA WorldCover 10 m, Census 2011). Hover anywhere for local °C + Census density, or click a ward.</p>
+      </div>
+
+      <div class="city-side-panel">
+        <div id="wardLeafletCard" class="ward-leaflet-box">
+          <div class="ward-leaflet-head">
+            <div>
+              <small id="wardLeafletSub">CLICK ANY WARD TO EXPLORE · 70 M ECOSTRESS × LEAFLET.HEAT</small>
+              <h3 id="wardLeafletTitle">Ward 68 · Mahalakshimpuram</h3>
+            </div>
+            <div class="ward-leaflet-actions">
+              <span id="wardLeafletStatus" class="ward-status-pill">Loading buildings &amp; canopy...</span>
+              <button id="wardFitBtn" type="button">⌖ Fit ward</button>
+            </div>
+          </div>
+          <div class="ward-leaflet-controls">
+            <label class="inline-select">Heatmap
+              <select id="wardHeatMode" aria-label="Ward Leaflet heatmap layer">
+                <option value="day" selected>ECOSTRESS Afternoon Heat</option>
+                <option value="night">ECOSTRESS Night Heat</option>
+                <option value="built">Built-Up Surface %</option>
+                <option value="trees">Tree Coverage Canopy</option>
+              </select>
+            </label>
+            <label class="inline-select">Style
+              <select id="wardHeatStyle" aria-label="Ward heatmap rendering style">
+                <option value="grid" selected>HeatLens 70 m Grid</option>
+                <option value="smooth">Smooth (leaflet.heat)</option>
+              </select>
+            </label>
+            <label class="inline-opt"><input id="wardShowHeat" type="checkbox" checked> Heat cells</label>
+            <label class="inline-opt"><input id="wardShowBuildings" type="checkbox" checked> Buildings</label>
+            <label class="inline-opt"><input id="wardShowTrees" type="checkbox" checked> Trees</label>
+            <label class="inline-opt"><input id="wardShowTiles" type="checkbox" checked> Streets</label>
+          </div>
+          <div id="wardLeafletMap" class="ward-leaflet-map" aria-label="Interactive Leaflet heatmap of buildings and tree coverage in selected Bengaluru ward"></div>
+          <div class="ward-leaflet-legend">
+            <span><i class="wl-dot hot"></i> ECOSTRESS Hot</span>
+            <span><i class="wl-dot cool"></i> Cool</span>
+            <span><i class="wl-dot bld"></i> Buildings / Built-up</span>
+            <span><i class="wl-dot tree"></i> Tree Canopy</span>
+          </div>
+        </div>
+        <div id="cityDetail" class="city-detail" role="status">Hover or click any spot on Bengaluru to inspect local °C, weather context, and Census density.</div>
+        <div class="city-filter-bar">
+          <input id="citySearch" type="search" placeholder="Search ward # or name..." aria-label="Search Bengaluru wards">
+          <select id="cityTier" aria-label="Filter wards by tier">
+            <option value="all">All 198 wards</option>
+            <option value="High">High risk only</option>
+            <option value="Moderate">Moderate risk only</option>
+            <option value="Low">Low risk only</option>
+            <option value="pilot">Yeshwanthpur 7 pilot wards</option>
+          </select>
+          <select id="citySort" aria-label="Sort wards by metric">
+            <option value="riskScore">Sort: Risk Score</option>
+            <option value="exposure">Sort: Census × Heat</option>
+            <option value="nightAnom">Sort: Night Heat</option>
+            <option value="dayAnom">Sort: Afternoon Heat</option>
+            <option value="builtPct">Sort: Built-up %</option>
+            <option value="treePct">Sort: Tree Cover %</option>
+            <option value="density">Sort: Density</option>
+          </select>
+        </div>
+        <div class="city-table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Ward</th><th>Risk</th><th>Night</th><th>Day</th><th>Built</th><th>Trees</th><th>/km²</th></tr>
+            </thead>
+            <tbody id="cityRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer>
     <details>
       <summary>Data sources, methodology &amp; research citations</summary>
@@ -314,4 +443,9 @@
 <script src="budget.js"></script>
 <script src="scene.js"></script>
 <script src="app.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet-heat.js"></script>
+<script src="city-data.js"></script>
+<script src="city-rasters.js"></script>
+<script src="city.js"></script>
 </html>
