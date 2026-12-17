@@ -584,6 +584,8 @@ function updateSimulation(replan=false){
 }
 
 function updateAll(){
+  document.body.classList.toggle('is-night',phase==='NIGHT')
+  document.body.classList.toggle('is-repeat',repeated)
   $('night').setAttribute('aria-pressed',phase==='NIGHT'&&!repeated)
   $('day').setAttribute('aria-pressed',phase==='DAY'&&!repeated)
   $('repeat').setAttribute('aria-pressed',repeated)

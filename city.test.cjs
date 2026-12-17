@@ -1,6 +1,9 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const city = require('./city.js')
+const wardSim = require('./ward_sim.js')
 
 test('Citywide dataset includes all 198 BBMP wards with UTM areas, ERA5 weather, and 2025-2026 thermal passes', () => {
   const s = city.summaryStats()
@@ -23,6 +26,90 @@ test('198-ward empirical drivers show strong built-up warming and tree cooling',
   assert.ok(c.nightTree < -0.5, `nightTree ${c.nightTree}`)
   assert.ok(c.nightDensity > 0.55, `nightDensity ${c.nightDensity}`)
   assert.ok(c.dayTree < -0.5, `dayTree ${c.dayTree}`)
+})
+
+test('All 198 Overture ward 2D bundles exist and run 2D budget + ΔT cooling simulation cleanly', () => {
+  const dir = path.join(__dirname, 'wards_sim')
+  const files = fs.readdirSync(dir).filter(f => /^w\d{3}\.js$/.test(f))
+  assert.equal(files.length, 198)
+
+  for (const wno of [68, 87, 135, 150]) {
+    const geom = require(`./wards_sim/w${String(wno).padStart(3, '0')}.js`)
+    assert.equal(geom.ward, wno)
+    assert.ok(geom.buildings.length > 200, `Expected buildings in W${wno}`)
+    assert.ok(geom.roads.length > 100, `Expected roads in W${wno}`)
+
+    const idx = wardSim.prepareWardIndex(geom, city.wardPixels(wno))
+    const rec = wardSim.recommendForWard(idx, { budget: 100000, phase: 'day' })
+    assert.ok(rec.spent > 0 && rec.spent <= 100000, `Budget cap violated on W${wno}: ${rec.spent}`)
+    assert.ok(rec.items.length >= 2)
+
+    const daySim = wardSim.simulateWard(idx, rec.items, { day: true })
+    assert.equal(daySim.cost, rec.spent)
+    assert.ok(daySim.peakDrop > 0 && daySim.peakDrop < 5)
+    assert.ok(daySim.shadeArea > 0 || daySim.roofArea > 0)
+
+    const nightSim = wardSim.simulateWard(idx, rec.items, { day: false })
+    assert.equal(nightSim.peakDrop, null)
+    assert.equal(nightSim.nightWhatIf, false)
+    assert.equal(nightSim.watts, 0)
+    assert.equal(nightSim.cost, rec.spent)
+
+    const nightWhatIf = wardSim.simulateWard(idx, rec.items, { day: false, nightContrast: 1.0 })
+    assert.equal(nightWhatIf.nightWhatIf, true)
+    assert.ok(nightWhatIf.peakDrop > 0 && nightWhatIf.peakDrop <= 12)
+    assert.equal(nightWhatIf.watts, 0)
+  }
+})
+
+test('Shade corridors snap onto dense residential Overture streets without silent rejection', () => {
+  const geom = require('./wards_sim/w068.js')
+  const idx = wardSim.prepareWardIndex(geom, city.wardPixels(68))
+  const items = []
+  let placed = 0
+  for (const r of idx.roads) {
+    if (!r.walk && r.coords.length >= 2) {
+      const mid = r.coords[Math.floor(r.coords.length / 2)]
+      const res = wardSim.tryPlaceCorridor(idx, mid[0], mid[1], items, 10)
+      if (res.ok) {
+        items.push(res.item)
+        placed++
+        if (placed >= 3) break
+      }
+    }
+  }
+  assert.ok(placed >= 3, `Expected at least 3 corridors placed on W68 roads, got ${placed}`)
+})
+
+test('Yeshwanthpur recommend + planByCounts + 2-click segment placement work on Bengaluru wards', () => {
+  const geom = require('./wards_sim/w068.js')
+  const idx = wardSim.prepareWardIndex(geom, city.wardPixels(68), city.byWard(68))
+
+  const rec = wardSim.recommendForWard(idx, { budget: 100000, phase: 'day', strategy: 'mixed' })
+  assert.ok(rec.spent > 0 && rec.spent <= 100000)
+  assert.ok(rec.items.some(i => !i.b && !i.roof), 'Expected tree in mixed plan')
+  assert.ok(rec.items.some(i => i.b), 'Expected shade corridor in mixed plan')
+  assert.ok(rec.items.some(i => i.roof), 'Expected cool roof in mixed plan')
+
+  const custom = wardSim.planCountsForWard(idx, { trees: 2, corridors: 1, roofs: 2, focus: 'risk', phase: 'day' })
+  assert.equal(custom.items.filter(i => !i.b && !i.roof).length, 2)
+  assert.equal(custom.items.filter(i => i.b).length, 1)
+  assert.equal(custom.items.filter(i => i.roof).length, 2)
+
+  const b1 = idx.buildings.find(b => b.area >= 30)
+  const rRes = wardSim.tryPlaceRoof(idx, b1.cx, b1.cy, [])
+  assert.equal(rRes.ok, true)
+
+  // Clicking on vehicular street midpoints must reject trees, roofs, and corridors (matching Yeshwanthpur)
+  const road = idx.roads.find(r => !r.walk && r.coords.length >= 2)
+  const p = road.coords[0], q = road.coords[1]
+  const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2
+  assert.equal(wardSim.tryPlaceTree(idx, mx, my, []).ok, false)
+  assert.equal(wardSim.tryPlaceRoof(idx, mx, my, []).ok, false)
+  assert.equal(wardSim.tryPlaceSegment(idx, p, q, [], false).ok, false)
+
+  const sim = wardSim.simulateWard(idx, [...custom.items, rRes.item], { day: true })
+  assert.ok(sim.peakDrop > 0 && sim.watts > 0)
 })
 
 test('Native 70 m ward pixels decode accurately for Leaflet heat, built-up, and tree overlays across wards', () => {

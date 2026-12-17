@@ -18,6 +18,6 @@ The overlay measures land surface temperature, not air temperature, roof tempera
 
 The bundled JS extract works offline. To regenerate from the local research archive, install Python with Pillow, NumPy and tifffile. The sibling Pilot evidence folder must contain ECOSTRESS-2025, ECOSTRESS-ward-results.json and WorldCover-2021-N12E075.tif.
 
-1. Run `python -B thermal_check.py` in HeatLens. Validate pixel counts and temperatures against the 18 independently reviewed 200 m windows.
+1. Run `python -B thermal_check.py` in SHADE. Validate pixel counts and temperatures against the 18 independently reviewed 200 m windows.
 2. Run `python -B thermal_prepare.py` to regenerate thermal-data.js.
 3. Run `node --test thermal.test.cjs` to verify the offline reader, coverage and land-cover fractions.

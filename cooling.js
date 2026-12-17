@@ -35,7 +35,7 @@ const RESEARCH_COOLING={
   }
 }
 
-function cooling(samples,contrast,lookup,{roofs=[],roofContrast=0,irradiance=854,gain=.3,day=true}={}){
+function cooling(samples,contrast,lookup,{roofs=[],roofContrast=0,irradiance=854,gain=.3,day=true,cellArea=10000}={}){
   const cells=new Map()
   let excluded=0
   function ensure(observed,x,y){
@@ -68,14 +68,14 @@ function cooling(samples,contrast,lookup,{roofs=[],roofContrast=0,irradiance=854
     }
   }
   for(const row of cells.values()){
-    row.drop=row.weightedCooling/10000
+    row.drop=row.weightedCooling/cellArea
     row.after=row.before-row.drop
   }
   return {cells,excluded}
 }
 
 // Combined simulation with zero double-counting across overlapping ground interventions.
-function simulateInterventions({items=[],grown=false,day=true,scale=1,nightContrast=0,irradiance=854,gain=.3,lookup}={}){
+function simulateInterventions({items=[],grown=false,day=true,scale=1,nightContrast=0,irradiance=854,gain=.3,cellArea=10000,lookup}={}){
   const geo=typeof module==='undefined'?{shade,pavementCells}:require('./shade.js')
   const treeItems=items.filter(s=>!s.b&&!s.roof&&!s.pavement)
   const corridorItems=items.filter(s=>s.b&&!s.pavement)
@@ -127,7 +127,7 @@ function simulateInterventions({items=[],grown=false,day=true,scale=1,nightContr
     }
   }
   for(const row of cells.values()){
-    row.drop=row.weightedCooling/10000
+    row.drop=row.weightedCooling/cellArea
     row.after=row.before-row.drop
   }
   return {
@@ -144,14 +144,14 @@ function simulateInterventions({items=[],grown=false,day=true,scale=1,nightContr
   }
 }
 
-function itemContribution(item,{grown=false,day=true,scale=1,irradiance=854,gain=.3}={}){
+function itemContribution(item,{grown=false,day=true,scale=1,irradiance=854,gain=.3,cellArea=10000}={}){
   const geo=typeof module==='undefined'?{shade,pavementCells}:require('./shade.js')
   if(item.roof){
     const area=item.roof.area||0
     const local=RESEARCH_COOLING.roof.surface*scale
     return {
       area,localDrop:day?local:null,watts:day?area*irradiance*gain:0,walkMetres:0,
-      zoneDrop:day?(local*area)/10000:null
+      zoneDrop:day?(local*area)/cellArea:null
     }
   }
   if(item.pavement){
@@ -159,14 +159,14 @@ function itemContribution(item,{grown=false,day=true,scale=1,irradiance=854,gain
     const local=RESEARCH_COOLING.pavement.surface*scale
     return {
       area,localDrop:day?local:null,watts:0,walkMetres:0,
-      zoneDrop:day?(local*area)/10000:null
+      zoneDrop:day?(local*area)/cellArea:null
     }
   }
   const sh=geo.shade([item],grown,true)
   const local=(item.b?RESEARCH_COOLING.corridor.surface:RESEARCH_COOLING.tree.surface)*scale
   return {
     area:sh.area,localDrop:day?local:null,watts:0,walkMetres:sh.shadedLength,
-    zoneDrop:day?(local*sh.area)/10000:null
+    zoneDrop:day?(local*sh.area)/cellArea:null
   }
 }
 
