@@ -1,8 +1,23 @@
 # SHADE · Urban Heat Intelligence & Cooling Action Planner
 
+**CODE4CLIMATE Submission · Team No. 20 · Team Name: `B.O.A.T`**  
+**Team Members:** Dean Joah Bell · Ramsa Thomas V · Allen Jijo Mathew · Pratheek Prashanth
+
 **SHADE** maps hyperlocal urban heat islands, quantifies built-environment and vegetation drivers alongside census vulnerability, and simulates budget-constrained cooling interventions across both the **Yeshwanthpur 7-ward pilot** and **all 198 BBMP wards of Bengaluru**.
 
 It runs **100% offline in the browser** (`index.html`, no build step or backend server required) and integrates NASA ECOSTRESS satellite thermal imagery, ESA WorldCover `10 m` land cover, Census of India demographics, Open-Meteo ERA5 meteorology, and Overture Maps building/road footprints.
+
+> **Project Demo Video:** [`brag-output/brag.mp4`](brag-output/brag.mp4) (rendered showcase of live SHADE workflows)
+
+---
+
+## Step-by-Step Workflow & Procedure
+
+1. **Ingest & align satellite thermal passes (`thermal_prepare.py`, `thermal.js`, `city_prepare.py`)**: Filter NASA ECOSTRESS V002 `70 m` land-surface temperature observations (`QC = 00`, error `<= 3 K`, cloud/water masked) across matched Afternoon and Night orbits; aggregate to `100 m` cells (Yeshwanthpur, requiring `>= 50%` pixel completeness) and `70 m` / `274 m` grids (all `198` Bengaluru wards).
+2. **Quantify built-environment & tree drivers (`evidence.js`, `city-data.js`)**: Intersect thermal cells with ESA WorldCover `10 m` built-up/canopy fractions and Census of India 2011 ward densities (`8.44M` residents, children `0–6`, workers) alongside ERA5 weather baselines (`854 W/m²` clear-sky sun load).
+3. **Score composite vulnerability (`0–100`)**: Weight thermal anomaly + repeated warm-night persistence (`45 pts`), built-up & low-tree exposure (`30 pts`), and human density / young-child exposure (`25 pts`) to rank priority micro-zones and wards.
+4. **Extract conflict-free 2D intervention geometry (`shade.js`, `ward_prepare.py`, `wards_sim/`)**: Index OpenStreetMap and Overture building footprints (`1,110,208` Bengaluru buildings) and road segments (`281,259` roads), recovering clear pedestrian intervals (`clearIntervals`), sun-aligning shade corridors to `60°` south (`alignToSun`), and enforcing strict setbacks from buildings and vehicular streets.
+5. **Optimize & simulate Before vs. After cooling (`budget.js`, `cooling.js`, `ward_sim.js`, `scene.js`, `city.js`)**: Compute union-grid projected shade (`0.5 m` cells, zero double counting), cool-roof solar avoidance, and budget-capped `₹` portfolios (`Mixed`, `Best cooling per ₹`, `Max shade first`) rendered live on synchronized Before/After 2D maps.
 
 ---
 
