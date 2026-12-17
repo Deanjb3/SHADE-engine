@@ -2,7 +2,24 @@
 
 **SHADE** maps hyperlocal urban heat islands, quantifies built-environment and vegetation drivers alongside census vulnerability, and simulates budget-constrained cooling interventions across both the **Yeshwanthpur 7-ward pilot** and **all 198 BBMP wards of Bengaluru**.
 
-It runs **100% offline in the browser** (`index.html`, no build step or backend server required) and uses real NASA ECOSTRESS satellite thermal passes, ESA WorldCover 10 m land cover, Census of India demographics, Open-Meteo ERA5 meteorology, and Overture Maps building/road footprints.
+It runs **100% offline in the browser** (`index.html`, no build step or backend server required) and integrates NASA ECOSTRESS satellite thermal imagery, ESA WorldCover `10 m` land cover, Census of India demographics, Open-Meteo ERA5 meteorology, and Overture Maps building/road footprints.
+
+---
+
+## Problem Statement & How SHADE Solves It
+
+### The Urban Heat Challenge
+Dense urban construction, loss of tree canopy, impervious paving, and heat-retaining roofs create sharp neighbourhood-to-neighbourhood temperature disparities—especially during **nighttime heat-retention cycles**. Urban planners and communities need tools that go beyond coarse city averages to identify which micro-zones stay hottest at night, quantify which land-use factors and vulnerable populations compound risk, and test practical cooling deployments before spending municipal budgets.
+
+### Our Solution
+SHADE tackles all four parts of the challenge end to end in a single interactive decision-support platform:
+
+| Challenge Requirement | How SHADE Solves It | Observed Evidence in Dataset |
+|---|---|---|
+| **1. Map hyperlocal heat islands & nighttime retention** | Processes matched **NASA ECOSTRESS V002** passes (`70 m` native pixels across all **198 BBMP wards** covering `711.63 km²`, and `100 m` micro-zones in the Yeshwanthpur pilot). Separates **Afternoon Peak**, **Night Heat**, and **Persistent Nights (`0–7` hot nights)**; keeps incomplete pixels honestly grey. | Citywide baselines: `38.61°C` afternoon / `24.04°C` night; Yeshwanthpur pilot has `284` complete afternoon & `303` complete night `100 m` cells. |
+| **2. Quantify land-use & environmental drivers** | Crosses thermal anomalies with **ESA WorldCover `10 m`** built-up/canopy percentages and **ERA5** weather (`854 W/m²` clear-sky reference), computing statistical correlations across wards and micro-zones. | Across 198 wards: built-up cover strongly drives night warming (`r = +0.774`), while tree canopy cools both night (`r = −0.566`) and afternoon (`r = −0.549`) surfaces. |
+| **3. Pinpoint high-risk zones & vulnerable communities** | Computes a **Composite Heat Risk Score (`0–100`)** combining thermal severity & persistence (`45 pts`), built/low-tree exposure (`30 pts`), and **Census 2011** vulnerability (`25 pts` weighting density across `8.44M` residents & children aged `0–6`). | Flags **41 high-risk wards** citywide (`Night density r = +0.609`) and ranks top micro-zones (`Risk ≥ 65`) with ward-level demographic exposure breakdowns. |
+| **4. Simulate practical, budget-constrained cooling** | Synchronized **Before & After** 2D maps over real OpenStreetMap & Overture building/road footprints evaluate **Urban Trees (`−15.0°C` ground shade)**, **Sun-Aligned Shade Corridors (`−13.0°C`)**, **High-SRI Cool Roofs (`−12.0°C` roof + `854 × 0.30 W/m²` solar avoided)**, and **Cool Pavements (`−9.0°C`, exp.)** on a `0.5 m` non-overlapping union grid under configurable `₹` caps (`Mixed`, `Best cooling per ₹`, `Max shade first`). | Enforces physical geometry checks (blocks placement in vehicular streets & colliding footprints), prevents double counting across overlapping shade, and keeps nighttime solar credits strictly zero. |
 
 ---
 
