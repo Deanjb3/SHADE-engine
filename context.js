@@ -97,6 +97,10 @@ const wardContext=(()=>{
       <p>Neighbourhoods above both the ${time} temperature average and the local demographic average:</p>
       <div><span>High resident density</span><b>${namesFor('density')}</b></div>
       <div><span>Higher share of young children (0–6)</span><b>${namesFor('child_pct')}</b></div>
+      <details><summary>Correlation stability across seven wards</summary>
+        <p>Each range omits one ward at a time. A sign change suggests sensitivity to sampling. Census 2011 cannot establish current footfall or outdoor work.</p>
+        ${Object.entries(stats).map(([k,s])=>'<p>'+layers[k]+' · '+(s.range&&s.r!=null?'r '+s.r.toFixed(2)+' · '+s.range.map(r=>r.toFixed(2)).join(' to '):'unknown')+'</p>').join('')}
+      </details>
     </aside>`
   }
   return {analyse,update}

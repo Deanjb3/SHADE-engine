@@ -1,0 +1,35 @@
+#printPlan { display:none }
+.cell-picker,.flux-control,.assumptions,.cap-line { margin-block:10px; font-size:.9rem }
+.cell-picker select,.flux-control select { max-width:100% }
+.cell-picker {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.cell-picker label {min-width:0;max-width:100%}
+.cell-picker select {min-height:36px;border-radius:8px;background:white;color:#143e37;border:1px solid #bccdc1;padding:4px}
+.assumptions summary { cursor:pointer; font-weight:650 }
+.driver-bar.signed { background:linear-gradient(90deg,#e3ebe8 49.6%,#183a36 49.6% 50.4%,#e3ebe8 50.4%) }
+#city,#beforeMap { touch-action:none }
+:focus-visible { outline:3px solid #1668be; outline-offset:2px }
+#wardMessage,#pilotMessage { overflow-wrap:anywhere }
+@media(max-width:800px){
+  main,section,.card,header,nav,div,details,label,select,input,button,canvas { min-width:0; max-width:100%; box-sizing:border-box }
+  .card,header { overflow-wrap:anywhere }
+  .rate-fields { display:grid; grid-template-columns:minmax(0,1fr) }
+  .table-wrap { overflow-x:auto }
+  .workspace-tabs,.budget-bar,.mode-tabs,.sim-controls,.cap-line { flex-wrap:wrap }
+}
+@media print{
+  @page{size:A4;margin:13mm}
+  body.printing > :not(#printPlan){ display:none!important }
+  body.printing{margin:0!important;padding:0!important;background:white!important}
+  body.printing #printPlan{display:block!important;color:#173933;background:white;font:10pt/1.4 system-ui}
+  #printPlan h1{font-size:20pt;letter-spacing:normal}
+  #printPlan h2{font-size:14pt}
+  #printPlan canvas{display:block;width:100%;height:auto;break-inside:avoid;margin-bottom:4mm}
+  #printPlan table{display:table;width:100%;min-width:0;border-collapse:collapse;table-layout:fixed}
+  #printPlan th,#printPlan td{white-space:normal;text-align:left;font:8.5pt/1.35 system-ui;padding:1.5mm;overflow-wrap:anywhere;vertical-align:top;color:#173933;border-bottom:1px solid #a7b8af}
+  #printPlan th{font-weight:700}
+  #printPlan th:first-child{width:5%}
+  #printPlan th:nth-child(4){width:26%}
+  #printPlan th:last-child{width:14%}
+  #printPlan tr{break-inside:avoid}
+  #printPlan thead{display:table-header-group}
+}

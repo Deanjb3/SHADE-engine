@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
+import shapely
 import tifffile
 import thermal_prepare as prep
 
@@ -101,24 +102,51 @@ def _utm_grid(lons, lats):
     )
     utmx = 500000.0 + 0.9996 * (n_v * (u_v + (1.0 - t_v + c_v) * u_v ** 3 / 6.0))
     utmy = 0.9996 * (m_v + n_v * np.tan(p_rad) * (u_v ** 2 / 2.0))
+    # Match thermal_prepare.utm through fifth and sixth order.
+    utmx += .9996*n_v*(5-18*t_v+t_v*t_v+72*c_v-58*e2/(1-e2))*u_v**5/120
+    utmy += .9996*(-35*e2**3/3072*a_e*np.sin(6*p_rad)+n_v*np.tan(p_rad)*(
+        (5-t_v+9*c_v+4*c_v*c_v)*u_v**4/24+
+        (61-58*t_v+t_v*t_v+600*c_v-330*e2/(1-e2))*u_v**6/720))
     return utmx, utmy
 
 
 def _fit_utm_to_latlon(e0, n0):
-    """Fit accurate affine UTM->(lat,lon) across BBMP extent (<1.5 m residual)."""
-    pts_ll = []
-    pts_rc = []
-    for lon in np.linspace(77.42, 77.82, 12):
-        for lat in np.linspace(12.80, 13.18, 12):
-            u = prep.utm(lon, lat)
-            pts_ll.append([lat, lon])
-            pts_rc.append([1.0, (n0 - float(u[1])) / 70.0, (float(u[0]) - e0) / 70.0])
-    A = np.array(pts_rc)
-    B = np.array(pts_ll)
-    coef, _, _, _ = np.linalg.lstsq(A, B, rcond=None)
-    pred = A @ coef
-    err_m = np.max(np.hypot((pred[:, 0] - B[:, 0]) * 110630, (pred[:, 1] - B[:, 1]) * 108478))
-    return coef, round(float(err_m), 2)
+    """Cubic inverse of the native UTM projection, validated on a separate grid."""
+    def samples(size):
+        rows, values = [], []
+        for lon in np.linspace(77.4, 77.85, size):
+            for lat in np.linspace(12.78, 13.21, size):
+                e,n=prep.utm(lon,lat)
+                r,c=(n0-n)/70,(e-e0)/70
+                rows.append([1,r,c,r*r,r*c,c*c,r**3,r*r*c,r*c*c,c**3])
+                values.append([lat,lon])
+        return np.array(rows),np.array(values)
+    a,b=samples(15)
+    coef=np.linalg.lstsq(a,b,rcond=None)[0]
+    a,b=samples(32)
+    residual=(a@coef-b)*[110630,108478]
+    error=float(np.max(np.linalg.norm(residual,axis=1)))
+    if error>.05:
+        raise ValueError(f'Inverse projection failed: {error} m')
+    return coef,round(error,6)
+
+
+def _mask(shapes,x,y,reverse=False):
+    """Assign original polygon interiors at sample centres. Boundary-only points stay unknown."""
+    mask=np.full((len(y),len(x)),-1,dtype=np.int32)
+    indices=range(len(shapes))
+    for i in reversed(indices) if reverse else indices:
+        shape=shapes[i]
+        west,south,east,north=shape.bounds
+        rows=np.where((y>=south)&(y<=north))[0]
+        cols=np.where((x>=west)&(x<=east))[0]
+        if not rows.size or not cols.size:
+            continue
+        inside=shapely.contains_xy(shape,x[cols],y[rows,None])
+        region=mask[rows[0]:rows[-1]+1,cols[0]:cols[-1]+1]
+        # Ward numbers are sorted. Deterministically break any polygon overlap.
+        region[inside & ((region<0)|(region>i))]=i
+    return mask
 
 
 def _pearson(xs, ys):
@@ -193,7 +221,7 @@ def build():
         ll_polys = []
         for poly in polys:
             utm_rings = [[prep.utm(lon, lat) for lon, lat in ring] for ring in poly]
-            ll_rings = [[[round(lat, 5), round(lon, 5)] for lon, lat in ring] for ring in poly]
+            ll_rings = [[[round(lat, 8), round(lon, 8)] for lon, lat in ring] for ring in poly]
             utm_polys.append(utm_rings)
             ll_polys.append(ll_rings)
             for p in utm_rings[0]:
@@ -231,10 +259,13 @@ def build():
     cell_m = span_x / gx_n
     gy_n = int(round(span_y / cell_m))
 
-    mask70_img = Image.new('I', (W70, H70), -1)
-    mask20_img = Image.new('I', (W20, H20), -1)
-    maskgrid_img = Image.new('I', (gx_n, gy_n), -1)
-    d70, d20, dgrid = ImageDraw.Draw(mask70_img), ImageDraw.Draw(mask20_img), ImageDraw.Draw(maskgrid_img)
+    shapes=[shapely.MultiPolygon([shapely.Polygon(poly[0],poly[1:]) for poly in polys]) for polys in geom_utm]
+    shapely.prepare(shapes)
+    wmask70=_mask(shapes,prep.EAST[ix],prep.NORTH[iy])
+    if not np.array_equal(wmask70,_mask(shapes,prep.EAST[ix],prep.NORTH[iy],True)):
+        raise ValueError("Ward ownership changed with feature order")
+    wmask20=_mask(shapes,lc_e0+np.arange(W20)*lc_step,lc_n0-np.arange(H20)*lc_step)
+    wmask_grid=_mask(shapes,xmin+(np.arange(gx_n)+.5)*cell_m,ymax-(np.arange(gy_n)+.5)*span_y/gy_n)
 
     wards = []
     for idx, feat in enumerate(features):
@@ -247,27 +278,17 @@ def build():
         for poly_i, rings in enumerate(geom_utm[idx]):
             outer = rings[0]
             area_m2 += _ring_area(outer)
-            d70.polygon([((q[0] - e70) / 70.0, (n70 - q[1]) / 70.0) for q in outer], fill=idx)
-            d20.polygon([((q[0] - lc_e0) / lc_step, (lc_n0 - q[1]) / lc_step) for q in outer], fill=idx)
-            dgrid.polygon([((q[0] - xmin) / cell_m, (ymax - q[1]) / (span_y / gy_n)) for q in outer], fill=idx)
             simp = _rdp(outer[:-1], 45.0)
             if len(simp) >= 3:
                 parts.append('M' + 'L'.join(to_svg(q) for q in simp) + 'Z')
-            # Keep compact Leaflet [lat, lon] ring (~35 m simplified)
-            ll_outer = geom_ll[idx][poly_i][0][:-1]
-            idx_keep = []
-            # Map simplified outer boundary indices using lightweight stride/RDP in ll space
-            ll_simp = _rdp([(pt[0], pt[1]) for pt in ll_outer], 0.00025)
-            ll_ring = [[round(pt[0], 5), round(pt[1], 5)] for pt in ll_simp]
+            # Preserve the native boundary for placement and display checks.
+            ll_ring=geom_ll[idx][poly_i][0][:-1]
             ll_rings_out.append(ll_ring)
             for lat_v, lon_v in ll_ring:
                 lats_all.append(lat_v)
                 lons_all.append(lon_v)
             for hole in rings[1:]:
                 area_m2 -= _ring_area(hole)
-                d70.polygon([((q[0] - e70) / 70.0, (n70 - q[1]) / 70.0) for q in hole], fill=-1)
-                d20.polygon([((q[0] - lc_e0) / lc_step, (lc_n0 - q[1]) / lc_step) for q in hole], fill=-1)
-                dgrid.polygon([((q[0] - xmin) / cell_m, (ymax - q[1]) / (span_y / gy_n)) for q in hole], fill=-1)
         c = census[wno]
         area_km2 = area_m2 / 1e6
         pop = int(c['TOT_P'])
@@ -292,9 +313,6 @@ def build():
             'cy': round(float(to_svg(prep.utm(float(props['LON']), float(props['LAT']))).split(',')[1]), 1),
         })
 
-    wmask70 = np.array(mask70_img)
-    wmask20 = np.array(mask20_img)
-    wmask_grid = np.array(maskgrid_img)
 
     # Pixel bounds per ward in 70m grid (for O(ward box) Leaflet layer lookup)
     for idx, w in enumerate(wards):
@@ -364,14 +382,24 @@ def build():
     in_coarse = (gcol_2d >= 0) & (gcol_2d < gx_n) & (grow_2d >= 0) & (grow_2d < gy_n) & (wmask70 >= 0)
     flat_cell = np.where(in_coarse, grow_2d * gx_n + gcol_2d, -1)
 
-    def compute_phase(passes):
+    packed={}
+    def compute_phase(passes,phase):
+        ward_temps=[[] for _ in wards]
+        dates=[[] for _ in wards]
+        grid_obs=np.zeros(gx_n*gy_n)
+        grid_bits=np.zeros(gx_n*gy_n,dtype=np.uint8)
+        bits=np.zeros((H70,W70),dtype=np.uint8)
+        warmer=np.zeros_like(bits)
+        obs=np.zeros((H70,W70))
+        if len(passes)>8:
+            raise ValueError('Version the validity bitmask before adding orbits')
         ward_anoms = [[] for _ in wards]
         grid_sum = np.zeros(gx_n * gy_n, dtype=float)
         grid_cnt = np.zeros(gx_n * gy_n, dtype=np.int32)
         p70_sum = np.zeros((H70, W70), dtype=float)
         p70_cnt = np.zeros((H70, W70), dtype=np.int32)
         meta = []
-        for folder, orb in passes:
+        for slot,(folder,orb) in enumerate(passes):
             grid, dt_ist = _load_orbit_sub(folder, orb, iy, ix)
             valid_city = np.isfinite(grid) & (wmask70 >= 0)
             city_mean = float(grid[valid_city].mean())
@@ -392,10 +420,15 @@ def build():
                 fin = vals[np.isfinite(vals)]
                 if fin.size * 2 >= m.sum():
                     ward_anoms[i].append(float(fin.mean()))
+                    ward_temps[i].append(float(fin.mean()+city_mean))
+                    dates[i].append(meta[-1]['ist'])
             # Native 70m accumulator
             ok70 = valid_city
             p70_sum[ok70] += anom[ok70]
             p70_cnt[ok70] += 1
+            bits[ok70] |= 1<<slot
+            warmer[ok70 & (anom>0)] += 1
+            obs[ok70]+=grid[ok70]
             # Coarse 274m heatmap accumulator
             ok = in_coarse & np.isfinite(anom)
             cids = flat_cell[ok]
@@ -405,22 +438,39 @@ def build():
             has = ccnt > 0
             grid_sum[has] += csum[has] / ccnt[has]
             grid_cnt[has] += 1
+            grid_obs[has]+=csum[has]/ccnt[has]+city_mean
+            grid_bits[has]|=1<<slot
 
         coarse_anom = np.where(grid_cnt > 0, np.round((grid_sum / np.maximum(1, grid_cnt)) * 10), np.nan)
-        mean70 = np.where(p70_cnt > 0, np.clip(np.rint((p70_sum / np.maximum(1, p70_cnt)) * 10), -120, 120), -128).astype(np.int8)
+        def encode_mean(sums):
+            means=np.rint(100*sums/np.maximum(1,p70_cnt))
+            if np.any(np.abs(means)>32767):
+                raise ValueError('Temperature outside signed centidegree range')
+            return _b64(np.where(p70_cnt>0,means,-32768).astype('<i2'))
+        packed[phase+'Anom100B64']=encode_mean(p70_sum)
+        packed[phase+'Temp100B64']=encode_mean(obs)
+        packed[phase+'MaskB64']=_b64(bits)
+        if phase=='night':
+            packed['warmNightsB64']=_b64(warmer)
+        for i,w in enumerate(wards):
+            w[phase+'Temp']=round(float(np.mean(ward_temps[i])),2) if dates[i] else None
+            w[phase+'Dates']=dates[i]
+        grid_meta={
+            phase+'Temp':[round(float(n/k),2) if k else None for n,k in zip(grid_obs,grid_cnt)],
+            phase+'Mask':grid_bits.tolist()
+        }
         return (
             [round(float(np.mean(v)), 2) if v else None for v in ward_anoms],
             [len(v) for v in ward_anoms],
             coarse_anom,
-            mean70.flatten(),
+            grid_meta,
             meta,
         )
 
-    day_anom, day_cnt, day_grid10, day70_i8, day_meta = compute_phase(DAY_PASSES)
-    night_anom, night_cnt, night_grid10, night70_i8, night_meta = compute_phase(NIGHT_PASSES)
+    day_anom, day_cnt, day_grid10, day_grid, day_meta = compute_phase(DAY_PASSES,'day')
+    night_anom, night_cnt, night_grid10, night_grid, night_meta = compute_phase(NIGHT_PASSES,'night')
 
-    peak_day_passes = [m for m in day_meta if 11.5 <= m['hour'] <= 16.5]
-    day_ref_c = round(float(np.mean([m['cityMean'] for m in (peak_day_passes or day_meta)])), 2)
+    day_ref_c = round(float(np.mean([m['cityMean'] for m in day_meta])), 2)
     night_ref_c = round(float(np.mean([m['cityMean'] for m in night_meta])), 2)
     for m in day_meta + night_meta:
         del m['hour']
@@ -444,6 +494,7 @@ def build():
             p_pts = clamp((w['density'] - d_p05) / max(1.0, d_p95 - d_p05), 0.0, 1.0) * 15.0 + \
                     clamp((w['childPct'] - c_min) / max(0.1, c_max - c_min), 0.0, 1.0) * 10.0
             score = round(t_pts + e_pts + p_pts)
+            w['riskComponents']={'thermal':round(t_pts,2),'environment':round(e_pts,2),'population':round(p_pts,2)}
             w['riskScore'] = score
             w['riskTier'] = 'High' if score >= 65 else ('Moderate' if score >= 45 else 'Low')
         else:
@@ -489,6 +540,7 @@ def build():
         'passes': {'day': day_meta, 'night': night_meta},
         'correlations': correlations,
         'heatmap': {
+            **day_grid, **night_grid,
             'nx': gx_n,
             'ny': gy_n,
             'cellM': round(cell_m, 1),
@@ -504,7 +556,7 @@ def build():
         'w': W70,
         'h': H70,
         'cellM': 70,
-        'fitErrM': fit_err_m,
+        'fitErrM': fit_err_m, 'projection': affine_coef.tolist(),
         'lat0': round(float(affine_coef[0, 0]), 8),
         'dLatRow': round(float(affine_coef[1, 0]), 10),
         'dLatCol': round(float(affine_coef[2, 0]), 10),
@@ -512,8 +564,7 @@ def build():
         'dLonRow': round(float(affine_coef[1, 1]), 10),
         'dLonCol': round(float(affine_coef[2, 1]), 10),
         'wardMaskB64': _b64(ward_u8),
-        'dayAnomB64': _b64(day70_i8),
-        'nightAnomB64': _b64(night70_i8),
+        **packed,
         'builtPctB64': _b64(built70_u8),
         'treePctB64': _b64(tree70_u8),
     }
@@ -528,6 +579,9 @@ if __name__ == '__main__':
     out_ras = '// Native 70 m ECOSTRESS & ESA WorldCover (10 m -> 70 m) packed layers for Leaflet ward heatmaps\nconst cityRasters=' + \
               json.dumps(raster_payload, separators=(',', ':'), allow_nan=False) + \
               '\nif(typeof module!=="undefined")module.exports=cityRasters\n'
-    (ROOT / 'city-data.js').write_text(out_city, encoding='utf8')
-    (ROOT / 'city-rasters.js').write_text(out_ras, encoding='utf8')
-    print(f"Wrote city-data.js ({len(out_city)/1024:.1f} KB) + city-rasters.js ({len(out_ras)/1024:.1f} KB) | 70m grid={raster_payload['w']}x{raster_payload['h']} | affine err={raster_payload['fitErrM']}m")
+    for filename,content in [('city-data.js',out_city),('city-rasters.js',out_ras)]:
+        target=ROOT/filename
+        stage=target.with_suffix('.js.tmp')
+        stage.write_text(content,encoding='utf8')
+        stage.replace(target)
+    print(f"Wrote city-data.js ({len(out_city)/1024:.1f} KB) + city-rasters.js ({len(out_ras)/1024:.1f} KB) | 70m grid={raster_payload['w']}x{raster_payload['h']} | projection residual={raster_payload['fitErrM']}m")

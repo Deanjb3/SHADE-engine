@@ -20,7 +20,7 @@ test('Citywide dataset includes all 198 BBMP wards with UTM areas, ERA5 weather,
   assert.deepEqual(s.rasterShape, { w: 507, h: 495, cellM: 70 })
 })
 
-test('198-ward empirical drivers show strong built-up warming and tree cooling', () => {
+test('R2 • 198-ward correlation snapshot keeps its observed directions', () => {
   const c = city.summaryStats().correlations
   assert.ok(c.nightBuilt > 0.7, `nightBuilt ${c.nightBuilt}`)
   assert.ok(c.nightTree < -0.5, `nightTree ${c.nightTree}`)
@@ -28,7 +28,7 @@ test('198-ward empirical drivers show strong built-up warming and tree cooling',
   assert.ok(c.dayTree < -0.5, `dayTree ${c.dayTree}`)
 })
 
-test('All 198 Overture ward 2D bundles exist and run 2D budget + ΔT cooling simulation cleanly', () => {
+test('R4 R5 • all 198 Overture bundles exist and four sampled wards run budget and impact checks', () => {
   const dir = path.join(__dirname, 'wards_sim')
   const files = fs.readdirSync(dir).filter(f => /^w\d{3}\.js$/.test(f))
   assert.equal(files.length, 198)
@@ -39,7 +39,7 @@ test('All 198 Overture ward 2D bundles exist and run 2D budget + ΔT cooling sim
     assert.ok(geom.buildings.length > 200, `Expected buildings in W${wno}`)
     assert.ok(geom.roads.length > 100, `Expected roads in W${wno}`)
 
-    const idx = wardSim.prepareWardIndex(geom, city.wardPixels(wno))
+    const idx = wardSim.prepareWardIndex(geom, city.wardPixels(wno), city.byWard(wno))
     const rec = wardSim.recommendForWard(idx, { budget: 100000, phase: 'day' })
     assert.ok(rec.spent > 0 && rec.spent <= 100000, `Budget cap violated on W${wno}: ${rec.spent}`)
     assert.ok(rec.items.length >= 2)
@@ -64,7 +64,7 @@ test('All 198 Overture ward 2D bundles exist and run 2D budget + ΔT cooling sim
 
 test('Shade corridors snap onto dense residential Overture streets without silent rejection', () => {
   const geom = require('./wards_sim/w068.js')
-  const idx = wardSim.prepareWardIndex(geom, city.wardPixels(68))
+  const idx = wardSim.prepareWardIndex(geom, city.wardPixels(68), city.byWard(68))
   const items = []
   let placed = 0
   for (const r of idx.roads) {
@@ -153,4 +153,52 @@ test('Yeshwanthpur 7-ward pilot subset and triage filtering behave consistently'
   for (const layer of ['night', 'day', 'exposure', 'risk', 'built', 'trees', 'density']) {
     assert.match(city.tint(w68, layer), /^#[0-9a-f]{6}$/)
   }
+})
+
+test('R1 R3 • original W44 polygon owns exactly 418 native centres with accurate coordinate transform',()=>{
+  assert.equal(city.wardPixels(44).length,418)
+  assert.ok(require('./city-rasters.js').fitErrM<.05)
+})
+
+test('R1 • observed means use matched dates and warm nights are counted from actual observations',()=>{
+  for(const phase of ['day','night']){
+    const passes=city.data.passes[phase]
+    const ref=passes.reduce((n,p)=>n+p.cityMean,0)/passes.length
+    assert.ok(Math.abs(city.data[phase+'RefC']-ref)<.01)
+    for(const p of city.wardPixels(44)){
+      const dates=p[phase+'Dates']
+      assert.equal(dates.length,p[phase+'Count'])
+      const subset=passes.filter(r=>dates.includes(r.ist))
+      const mean=subset.reduce((n,p)=>n+p.cityMean,0)/subset.length
+      assert.ok(Math.abs(p[phase+'Temp']-p[phase+'Anom']-mean)<.021)
+      assert.equal(p.corners.length,4)
+      assert.ok(p.warmNights>=0&&p.warmNights<=p.nightCount)
+    }
+  }
+})
+
+test('R1 • W44 native fixture, six daytime and seven nighttime samples',()=>{
+  const p=city.wardPixels(44).find(c=>c.id==='r190c134')
+  assert.deepEqual([p.dayCount,p.dayTemp,p.dayAnom],[6,35.37,.12])
+  assert.deepEqual([p.nightCount,p.nightTemp,p.warmNights],[7,24.62,7])
+  assert.ok(!p.dayDates.includes('2026-03-15 16:22 IST'))
+  assert.ok(Math.abs(p.lat-13.02519045)<1e-7&&Math.abs(p.lon-77.54608255)<1e-7)
+})
+
+test('R1 R3 • all archived centres have unique owners, explicit sample support and missing values',()=>{
+  const owners=new Set()
+  for(const w of city.data.wards){
+    for(const p of city.wardPixels(w.ward)){
+      assert.ok(!owners.has(p.id))
+      owners.add(p.id)
+      for(const phase of ['day','night']){
+        const n=p[phase+'Count']
+        assert.ok(n>=0&&n<=8)
+        assert.equal(Number.isFinite(p[phase+'Temp']),n>0)
+        assert.equal(Number.isFinite(p[phase+'Anom']),n>0)
+      }
+      assert.ok(p.nightCount?p.warmNights>=0&&p.warmNights<=p.nightCount:p.warmNights===null)
+    }
+  }
+  assert.equal(owners.size,145243)
 })

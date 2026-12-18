@@ -19,13 +19,21 @@ const bengaluruCity=(()=>{
   }
   function ensureRasters(){
     if(decoded||!rasters)return decoded
-    const dayU8=decodeB64Bytes(rasters.dayAnomB64)
-    const nightU8=decodeB64Bytes(rasters.nightAnomB64)
+    function hundredths(key){
+      const bytes=decodeB64Bytes(rasters[key+'100B64'])
+      const buf=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+      return Float64Array.from({length:buf.byteLength/2},(_,i)=>{
+        const n=buf.getInt16(2*i,true)
+        return n===-32768?NaN:n/100
+      })
+    }
     decoded={
       w:rasters.w,h:rasters.h,
       wardMask:decodeB64Bytes(rasters.wardMaskB64),
-      dayI8:new Int8Array(dayU8.buffer,dayU8.byteOffset,dayU8.byteLength),
-      nightI8:new Int8Array(nightU8.buffer,nightU8.byteOffset,nightU8.byteLength),
+      dayAnom:hundredths('dayAnom'),nightAnom:hundredths('nightAnom'),
+      dayTemp:hundredths('dayTemp'),nightTemp:hundredths('nightTemp'),
+      dayMask:decodeB64Bytes(rasters.dayMaskB64),nightMask:decodeB64Bytes(rasters.nightMaskB64),
+      warmNights:decodeB64Bytes(rasters.warmNightsB64),
       builtPct:decodeB64Bytes(rasters.builtPctB64),
       treePct:decodeB64Bytes(rasters.treePctB64),
     }
@@ -33,11 +41,18 @@ const bengaluruCity=(()=>{
   }
 
   function cellLatLon(r,c){
-    return [
-      rasters.lat0+rasters.dLatRow*r+rasters.dLatCol*c,
-      rasters.lon0+rasters.dLonRow*r+rasters.dLonCol*c,
-    ]
+    const terms=[1,r,c,r*r,r*c,c*c,r*r*r,r*r*c,r*c*c,c*c*c]
+    let lat=0,lon=0
+    for(let i=0;i<terms.length;i++){
+      lat+=rasters.projection[i][0]*terms[i]
+      lon+=rasters.projection[i][1]*terms[i]
+    }
+    return [lat,lon]
   }
+  function dateTable(passes){
+    return Array.from({length:256},(_,mask)=>Object.freeze(passes.filter((p,i)=>mask&(1<<i)).map(p=>p.ist)))
+  }
+  const dayTable=dateTable(data.passes.day),nightTable=dateTable(data.passes.night)
 
   function wardPixels(wno){
     const w=byNo.get(wno)
@@ -51,16 +66,18 @@ const bengaluruCity=(()=>{
         const k=r*R.w+c
         if(R.wardMask[k]!==target)continue
         const [lat,lon]=cellLatLon(r,c)
-        const dRaw=R.dayI8[k],nRaw=R.nightI8[k]
+        const dayDates=dayTable[R.dayMask[k]],nightDates=nightTable[R.nightMask[k]]
         const built=R.builtPct[k]===255?null:R.builtPct[k]
         const tree=R.treePct[k]===255?null:R.treePct[k]
-        const dayAnom=dRaw===-128?null:dRaw/10
-        const nightAnom=nRaw===-128?null:nRaw/10
+        const dayAnom=dayDates.length?R.dayAnom[k]:null
+        const nightAnom=nightDates.length?R.nightAnom[k]:null
         out.push({
           id:`r${r}c${c}`,
           r,c,lat,lon,built,tree,dayAnom,nightAnom,
-          dayTemp:dayAnom===null?null:round(data.dayRefC+dayAnom,1),
-          nightTemp:nightAnom===null?null:round(data.nightRefC+nightAnom,1),
+          corners:[cellLatLon(r-.5,c-.5),cellLatLon(r-.5,c+.5),cellLatLon(r+.5,c+.5),cellLatLon(r+.5,c-.5)],
+          dayTemp:dayDates.length?R.dayTemp[k]:null,nightTemp:nightDates.length?R.nightTemp[k]:null,
+          dayDates,nightDates,dayCount:dayDates.length,nightCount:nightDates.length,
+          warmNights:nightDates.length?R.warmNights[k]:null,
         })
       }
     }
@@ -146,8 +163,8 @@ const bengaluruCity=(()=>{
     const nightAnom=hm.nightAnom10[k]===null?null:hm.nightAnom10[k]/10
     return {
       gx,gy,ward:w,dayAnom,nightAnom,
-      dayTemp:dayAnom===null?null:round(data.dayRefC+dayAnom,1),
-      nightTemp:nightAnom===null?null:round(data.nightRefC+nightAnom,1),
+      dayTemp:hm.dayTemp[k],nightTemp:hm.nightTemp[k],
+      dayDates:dayTable[hm.dayMask[k]],nightDates:nightTable[hm.nightMask[k]],
     }
   }
 
@@ -182,8 +199,8 @@ const bengaluruCity=(()=>{
     if(layer==='day'||layer==='night'){
       const span=isDay?3.2:2.4
       return {
-        title:`${isDay?'Afternoon Peak':'Nighttime'} Thermal Heatmap (~274 m · Cold → Hot °C, city mean ${ref}°C)`,
-        low:`Cold ≤${round(ref-span,1)}°C`,mid:`Mean ${ref}°C`,high:`Hot ≥${round(ref+span,1)}°C`,
+        title:`${isDay?'Daytime':'Nighttime'} surface anomaly (~274 m · matched city means · all-pass mean ${ref}°C)`,
+        low:`≤ −${span}°C`,mid:'City mean',high:`≥ +${span}°C`,
         grad:'linear-gradient(90deg,#1d4ed8,#38bdf8,#fef3c7,#f97316,#991b1b)',
       }
     }
@@ -285,6 +302,10 @@ const bengaluruCity=(()=>{
     const wardBudgetBar=document.getElementById('wardBudgetBar')
     const wardCountsBar=document.getElementById('wardCountsBar')
     const wardResearchScale=document.getElementById('wardResearchScale')
+    const wardFlux=document.getElementById('wardFlux')
+    const wardMatched=document.getElementById('wardMatched')
+    const cellPicker=document.getElementById('wardCellPicker')
+    const cellAction=document.getElementById('wardCellAction')
     const wardGrownCb=document.getElementById('wardGrown')
     const wardLockPlanCb=document.getElementById('wardLockPlan')
     const wardStrategySel=document.getElementById('wardStrategy')
@@ -363,7 +384,7 @@ const bengaluruCity=(()=>{
         <div class="kpi"><small>Bengaluru Extent</small><strong>${s.wardCount} wards</strong><span>${s.totalAreaKm2.toLocaleString('en-IN')} km² · ${(s.totalPop/1e6).toFixed(2)}M residents</span></div>
         <div class="kpi"><small>High-Risk Wards</small><strong>${s.high} of ${s.wardCount}</strong><span>${s.mod} Moderate · ${s.low} Low vulnerability</span></div>
         <div class="kpi"><small>Thermal Range (Hot ↔ Cold)</small><strong>${s.dayRefC}°C day</strong><span>${s.nightRefC}°C night surface baseline (~${Math.round(hm.cellM)} m)</span></div>
-        <div class="kpi"><small>Built-Up &amp; Tree Drivers</small><strong>r = +${s.correlations.nightBuilt.toFixed(2)}</strong><span>Night built warming · r = ${s.correlations.dayTree.toFixed(2)} day tree cooling</span></div>
+        <div class="kpi"><small>Built-Up &amp; Tree Drivers</small><strong>r = +${s.correlations.nightBuilt.toFixed(2)}</strong><span>Night built association · r = ${s.correlations.dayTree.toFixed(2)} day tree association</span></div>
       `
     }
 
@@ -400,7 +421,7 @@ const bengaluruCity=(()=>{
           hasPlan:false,
           rawAuto:[],
           rawGains:[],
-          manualItems:[],
+          history:[],manualItems:[],
           excludedKeys:new Set(),
           lastSim:null,
           lastCombined:[],
@@ -409,7 +430,41 @@ const bengaluruCity=(()=>{
       return wardPlans.get(wno)
     }
 
-    const siteKey=st=>st.roof?'R'+st.roof.id:(st.pavement?'P':st.b?'C':'T')+Math.round(st.a[0])+','+Math.round(st.a[1])
+    const siteKey=site=>SHADEPlan.key(site)
+    let generation=0,lastWard=null,pendingDraw=0,lastContext=null
+    function refreshGeometry(){
+      if(pendingDraw)return
+      pendingDraw=requestAnimationFrame(()=>{
+        pendingDraw=0
+        if(!lastContext||lastContext.wno!==selectedWard)return
+        populateWardPane(beforePane,lastContext)
+        populateWardPane(afterPane,lastContext)
+      })
+    }
+    function settings(st){
+      return {
+        mode:st.planMode,cap:readCap(),rates:readRates(),enforce:wardEnforceCap.checked,matched:wardMatched.checked,
+        counts:{trees:+wardTreesCountEl.value,corridors:+wardCorridorsCountEl.value,roofs:+wardRoofsCountEl.value,focus:wardFocusSel.value},
+        strategy:wardStrategySel.value,locked:wardLockPlanCb.checked,
+        phase:wardHeatModeSel.value==='night'?'NIGHT':'DAY',grown:wardGrownCb.checked,
+        scale:+wardResearchScale.value,flux:Number(wardFlux?.value??854),nightContrast:+wardNightContrast.value,
+      }
+    }
+    function blockOutputs(message){
+      lastContext=null
+      cellPicker.disabled=cellAction.disabled=true
+      cellPicker.replaceChildren()
+      for(const p of [beforePane,afterPane]){
+        for(const k in p)if(k.endsWith('Group'))p[k].clearLayers()
+        if(p.heatLayer){p.map.removeLayer(p.heatLayer);p.heatLayer=null}
+        p.map.closePopup()
+      }
+      for(const el of [beforeTempEl,afterTempEl,wardCellStatsEl,wardBudgetStatus,wardTempBannerEl,wardNightSummary,...document.querySelectorAll('[id^="wKpi"]')])if(el)el.textContent='—'
+      wardScheduleRowsEl.replaceChildren()
+      wardScheduleTotalEl.replaceChildren()
+      for(const name of ['wardPrint','wardSave','wardShowNightPeak']){const el=document.getElementById(name);if(el)el.disabled=true}
+      wardStatusEl.textContent=message
+    }
 
     function readRates(){
       const val=el=>{const v=parseFloat(el?.value);return Number.isFinite(v)&&v>0?v:null}
@@ -422,14 +477,21 @@ const bengaluruCity=(()=>{
     }
 
     function readCap(){
-      const n=Number(wardBudgetInput?.value)
-      return Number.isInteger(n)&&n>=0?n:NaN
+      return wardUI.cap(wardBudgetInput.value)
     }
 
     window.__hlWardData=function(wno,payload){
       const px=wardPixels(wno)
       const idx=wSim?wSim.prepareWardIndex(payload,px,byNo.get(wno)||null):null
+      if(!idx)return
+      idx.displayPixels=px
       wardIndexCache.set(wno,idx)
+      if(wardIndexCache.size>6){
+        const oldest=[...wardIndexCache.keys()].find(k=>k!==selectedWard)
+        wardIndexCache.delete(oldest)
+        const stale=wardPlans.get(oldest)
+        if(stale){stale.lastSim=null;stale.lastCombined=[];stale.hasPlan=false}
+      }
       const resolver=wardLoadPromises.get(wno)?.resolve
       if(resolver)resolver(idx)
     }
@@ -443,7 +505,11 @@ const bengaluruCity=(()=>{
       const sc=document.createElement('script')
       sc.src=`wards_sim/w${String(wno).padStart(3,'0')}.js`
       sc.async=true
-      sc.onerror=()=>{resolveFn(null)}
+      sc.onerror=sc.onload=()=>{
+        if(wardLoadPromises.get(wno)?.promise===promise)wardLoadPromises.delete(wno)
+        resolveFn(wardIndexCache.get(wno)??null)
+        sc.remove()
+      }
       document.head.appendChild(sc)
       return promise
     }
@@ -454,29 +520,16 @@ const bengaluruCity=(()=>{
     function createWardPane(el,isAfter){
       if(!el||typeof L==='undefined')return null
       const map=L.map(el,{zoomControl:!isAfter,preferCanvas:true,attributionControl:isAfter,maxZoom:19,zoomSnap:0.25}).setView([13.017,77.547],17.5)
-      const isFile=typeof location!=='undefined'&&location.protocol==='file:'
-      const fallbackUrl='https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-      const fallbackOpts={maxZoom:19,maxNativeZoom:17,attribution:'Tiles &copy; Esri'}
-      const osmOpts={
-        maxZoom:19,
-        maxNativeZoom:18,
-        referrerPolicy:'strict-origin-when-cross-origin',
+      // Local vector data is sufficient, with optional external tiles only by request.
+      const tileLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+        maxZoom:19,maxNativeZoom:18,referrerPolicy:'strict-origin-when-cross-origin',
         attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }
-      let swappedFallback=isFile
-      let tileErrCount=0
-      let tileLayer=isFile
-        ?L.tileLayer(fallbackUrl,fallbackOpts).addTo(map)
-        :L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',osmOpts).addTo(map)
+      })
       tileLayer.on('tileerror',()=>{
-        tileErrCount++
-        if(!swappedFallback&&tileErrCount>=2){
-          swappedFallback=true
-          const wasOn=map.hasLayer(tileLayer)
-          if(wasOn)map.removeLayer(tileLayer)
-          tileLayer=L.tileLayer(fallbackUrl,fallbackOpts)
-          if(wasOn)tileLayer.addTo(map)
-        }
+        if(!wardShowTilesCb.checked)return
+        wardShowTilesCb.checked=false
+        for(const p of [beforePane,afterPane])p.setTileVisible(false)
+        setSimHint('Online tiles unavailable. Using local vectors.','warn')
       })
       const pane={
         isAfter,map,
@@ -499,10 +552,10 @@ const bengaluruCity=(()=>{
         const z=map.getZoom()
         const rHeat=clamp(Math.round(3.8*Math.pow(2,z-12)),15,68)
         if(pane.heatLayer)pane.heatLayer.setOptions({radius:rHeat,blur:Math.round(rHeat*0.78),maxZoom:Math.max(12,Math.round(z))})
-        if(!isAfter&&!syncing&&wardIndexCache.has(selectedWard))renderWardLeaflet(selectedWard,false,false)
+        if(!syncing)refreshGeometry()
       })
-      map.on('dragend',()=>{
-        if(!syncing&&wardIndexCache.has(selectedWard))renderWardLeaflet(selectedWard,false,false)
+      map.on('moveend',()=>{
+        if(!syncing)refreshGeometry()
       })
       map.on('mousemove',e=>{
         if(activeTool==='roof'||((activeTool==='corridor'||activeTool==='pavement')&&anchor)){
@@ -514,12 +567,21 @@ const bengaluruCity=(()=>{
         if(hoverLatLon){hoverLatLon=null;drawHoverPreview()}
       })
       map.on('click',e=>{
-        if(activeTool==='inspect')return
+        const idx=wardIndexCache.get(selectedWard)
+        if(!idx)return
+        if(activeTool==='inspect'){
+          const cell=idx.nearestCell(...idx.toMeters(e.latlng.lat,e.latlng.lng))
+          selectedCellId=cell?.id??null
+          renderWardLeaflet(selectedWard,false,false)
+          if(!cell)wardCellStatsEl.textContent='No assigned ward cell here.'
+          return
+        }
         handleWardMapAction(selectedWard,e.latlng.lat,e.latlng.lng)
       })
       return pane
     }
 
+    if(wardShowTilesCb)wardShowTilesCb.checked=false
     const beforePane=createWardPane(beforeMapEl,false)
     const afterPane=createWardPane(afterMapEl,true)
 
@@ -534,6 +596,20 @@ const bengaluruCity=(()=>{
     }
     linkPanes(beforePane,afterPane)
     linkPanes(afterPane,beforePane)
+    cellPicker.onchange=()=>{
+      if(!lastContext)return
+      const c=lastContext.idx.cells[+cellPicker.value]
+      if(!c)return
+      selectedCellId=c.id
+      beforePane.map.setView([c.lat,c.lon],18,{animate:false})
+      renderWardLeaflet(selectedWard,false,false)
+    }
+    cellAction.onclick=()=>{
+      if(cellPicker.value===''||!lastContext)return
+      const c=lastContext.idx.cells[+cellPicker.value]
+      if(activeTool==='inspect')cellPicker.onchange()
+      else handleWardMapAction(selectedWard,c.lat,c.lon)
+    }
 
     function drawHoverPreview(){
       ;[beforePane,afterPane].forEach(pane=>pane?.previewGroup?.clearLayers())
@@ -576,7 +652,7 @@ const bengaluruCity=(()=>{
     }
 
     function focusWardHotspot(wno,zoomLevel=17.5){
-      const pixels=wardPixels(wno)
+      const pixels=wardIndexCache.get(wno)?.displayPixels||wardPixels(wno)
       const st=getWardState(wno)
       const idx=wardIndexCache.get(wno)
       const mode=wardHeatModeSel?wardHeatModeSel.value:'day'
@@ -603,16 +679,18 @@ const bengaluruCity=(()=>{
         if(beforePane)beforePane.map.setView(targetLatLon,zoomLevel,{animate:false})
         if(afterPane)afterPane.map.setView(targetLatLon,zoomLevel,{animate:false})
         syncing=false
+        refreshGeometry()
       }
     }
 
-    function setTool(tool){
+    function setTool(tool,refresh=true){
+      generation++
       activeTool=tool
       anchor=null
       hoverLatLon=null
       drawHoverPreview()
       const r=readRates()
-      const rt=(v,u)=>Number.isFinite(v)&&v>0?`₹${fmtNum(v)}${u}`:'unpriced'
+      const rt=(v,u)=>Number.isFinite(v)&&v>0?`₹${format(v)}${u}`:'unpriced'
       for(const [name,btn] of toolButtons){
         if(btn)btn.setAttribute('aria-pressed',name===tool?'true':'false')
       }
@@ -622,22 +700,26 @@ const bengaluruCity=(()=>{
       if(tool!=='inspect'&&tool!=='remove'&&beforePane&&beforePane.map.getZoom()<16.5){
         focusWardHotspot(selectedWard,17.5)
       }
-      setSimHint(
-        tool==='tree'?`Click open ground on either map to plant a tree (${rt(r.tree,'/tree')} · −15.0°C shaded ground).`:
-        tool==='corridor'?`Click start point and end point (3–150 m) along a pedestrian path or clear off-street strip (${rt(r.path,'/m')} · −13.0°C shade).`:
-        tool==='roof'?`Click directly inside any building footprint on either map to add a cool roof (${rt(r.roof,'/m²')} · −12.0°C roof surface).`:
-        tool==='pavement'?`Click two endpoints (3–150 m) along a street or paved strip (${rt(r.pavement,'/m²')} across 5 m width · −9.0°C asphalt).`:
-        tool==='remove'?'Remove mode: click any tree, corridor, cool roof, or cool pavement on either map to remove it.':
-        'Inspect mode: click any 70 m zone to compare Before vs After, or pick a tool above to add or remove interventions.'
-      )
-      renderWardLeaflet(selectedWard,false,false)
+      const hint=tool==='tree'?'Choose clear ground · '+rt(r.tree,'/tree'):
+        tool==='corridor'?'Choose two endpoints 3–150 m apart along a path · '+rt(r.path,'/m'):
+        tool==='roof'?'Choose an eligible footprint · '+rt(r.roof,'/m²'):
+        tool==='pavement'?'Choose two street points 3–150 m apart · 5 m width · '+rt(r.pavement,'/m²'):
+        tool==='remove'?'Click an active placement to remove it.':
+        'Inspect a 70 m cell on either map. Drafts require field checks.'
+      setSimHint(hint)
+      if(refresh)renderWardLeaflet(selectedWard,false,false)
     }
 
     for(const [name,btn] of toolButtons){
       if(btn)btn.addEventListener('click',()=>setTool(name))
     }
 
+    function rememberWardEdit(st){
+      st.history.push({manual:st.manualItems.slice(),excluded:new Set(st.excludedKeys),auto:st.rawAuto.slice(),stamp:st.signature})
+      if(st.history.length>100)st.history.shift()
+    }
     function removeWardSite(st,site){
+      rememberWardEdit(st)
       if(site.manual){
         const idx=st.manualItems.indexOf(site)
         if(idx>=0)st.manualItems.splice(idx,1)
@@ -648,12 +730,14 @@ const bengaluruCity=(()=>{
     }
 
     async function handleWardMapAction(wno,lat,lon){
+      const token=generation
       const idx=await loadWardIndex(wno)
-      if(!idx||!wSim)return
+      if(!idx||!wSim||token!==generation||wno!==selectedWard)return
+      if(beforePane.map.getZoom()<16.5){setSimHint('Zoom to 16.5 or closer before editing.','warn');return}
       const st=getWardState(wno)
       const [x,y]=idx.toMeters(lat,lon)
       const r=readRates()
-      const allActive=st.lastCombined.length?st.lastCombined:[...st.rawAuto,...st.manualItems]
+      const allActive=st.lastCombined
       const priceTag=it=>{const c=wSim.itemCost(it,r);return c!==null?`Est. +₹${fmtNum(c)}`:'Unpriced'}
 
       if(activeTool==='remove'){
@@ -694,6 +778,7 @@ const bengaluruCity=(()=>{
         const res=wSim.tryPlaceRoof(idx,x,y,allActive)
         if(!res.ok){setSimHint(res.reason,'warn');return}
         const err=canAfford(res.item);if(err){setSimHint(err.msg,'warn',err.unlock);return}
+        rememberWardEdit(st)
         st.manualItems.push(res.item)
         if(res.item.day?.id)selectedCellId=res.item.day.id
         setSimHint(`Added cool roof (${Math.round(res.item.roof.area)} m² · ${priceTag(res.item)}). Click another building or Inspect.`,'ok')
@@ -705,6 +790,7 @@ const bengaluruCity=(()=>{
         const res=wSim.tryPlaceTree(idx,x,y,allActive)
         if(!res.ok){setSimHint(res.reason,'warn');return}
         const err=canAfford(res.item);if(err){setSimHint(err.msg,'warn',err.unlock);return}
+        rememberWardEdit(st)
         st.manualItems.push(res.item)
         if(res.item.day?.id)selectedCellId=res.item.day.id
         setSimHint(`Planted manual tree (${priceTag(res.item)}). Click another open spot or Inspect.`,'ok')
@@ -733,10 +819,11 @@ const bengaluruCity=(()=>{
         anchor=null
         hoverLatLon=null
         drawHoverPreview()
+        rememberWardEdit(st)
         st.manualItems.push(res.item)
         if(res.item.day?.id)selectedCellId=res.item.day.id
         const len=Math.hypot(res.item.b[0]-res.item.a[0],res.item.b[1]-res.item.a[1])
-        setSimHint(`Added manual ${activeTool==='corridor'?'sun-aligned shade corridor':'cool pavement'} (${Math.round(len)} m · ${priceTag(res.item)}).`,'ok')
+        setSimHint(`Added manual ${activeTool==='corridor'?(res.item.alignment==='direct'?'direct corridor · check path shade':'offset shade corridor'):'cool pavement'} (${Math.round(len)} m · ${priceTag(res.item)}).`,'ok')
         renderWardLeaflet(wno,false,false)
       }
     }
@@ -764,8 +851,7 @@ const bengaluruCity=(()=>{
       const anom=mode==='night'?p.nightAnom:p.dayAnom
       if(anom===null)return '#5b6275'
       const adj=anom-(mode==='day'||(mode==='night'&&nightWhatIf)?drop:0)
-      const contrast=(adj*0.6+(adj-wardMeanAnom)*0.65)/1.35
-      return gridTint(contrast)
+      return gridTint(adj)
     }
 
     function syncWardPlannerUI(st){
@@ -774,13 +860,13 @@ const bengaluruCity=(()=>{
       if(wardModeCountsBtn)wardModeCountsBtn.setAttribute('aria-pressed',!isBudget?'true':'false')
       if(wardBudgetBar){
         wardBudgetBar.classList.toggle('mode-active',isBudget)
-        wardBudgetBar.classList.toggle('mode-muted',!isBudget)
+        wardBudgetBar.classList.remove('mode-muted')
       }
       if(wardCountsBar){
         wardCountsBar.classList.toggle('mode-active',!isBudget)
         wardCountsBar.classList.toggle('mode-muted',isBudget)
       }
-      if(wardBudgetInput)wardBudgetInput.disabled=!isBudget
+      if(wardBudgetInput)wardBudgetInput.disabled=!isBudget&&!wardEnforceCap.checked
       if(wardStrategySel)wardStrategySel.disabled=!isBudget
       if(wardRunPlanBtn)wardRunPlanBtn.disabled=false
       for(const el of [wardFocusSel,wardTreesCountEl,wardCorridorsCountEl,wardRoofsCountEl,wardEnforceCap]){
@@ -797,8 +883,8 @@ const bengaluruCity=(()=>{
       const isNight=mode==='night'
       const baseT=isNight?cell.nightTemp:cell.dayTemp
       const baseAnom=isNight?cell.nightAnom:cell.dayAnom
-      const riskBadge=cell.riskScore!==null
-        ?`<span class="badge ${cell.riskTier}">${cell.riskTier} Risk · ${cell.riskScore}/100</span>`
+      const riskBadge=Number.isFinite(cell.riskScore)
+        ?`<span class="badge ${cell.riskTier}">${cell.riskTier} ward risk · ${cell.riskScore}/100</span>`
         :''
       if(baseT===null){
         wardCellStatsEl.innerHTML=`<strong>70 m Zone ${cell.id} · ${cell.wardName}</strong>${riskBadge}<br>Incomplete satellite passes here · Land cover: ${cell.built??'—'}% built-up · ${cell.tree??'—'}% trees.`
@@ -809,7 +895,7 @@ const bengaluruCity=(()=>{
       let simTxt=''
       if(isNight){
         simTxt=drop>0
-          ?`<br><b>Night what-if (${nightContrast}°C surface):</b> <b>${nightDiffText(drop)}</b> across 4,900 m² from ${Math.round(cSim.area+cSim.roofArea+(cSim.pavementArea||0))} m² treated footprint (${cSim.after.toFixed(3)}°C illustrative).`
+          ?`<br><b>Night what-if (${nightContrast}°C surface):</b> <b>${nightDiffText(drop)}</b> across this native pixel from ${Math.round(cSim.area+cSim.roofArea+(cSim.pavementArea||0))} m² treated footprint (${cSim.after.toFixed(3)}°C illustrative).`
           :`<br><b>Night what-if:</b> ${nightContrast===0?'Unchanged (0°C) selected.':'No treated interventions in this 70 m square.'}`
       }else{
         const parts=[]
@@ -817,12 +903,22 @@ const bengaluruCity=(()=>{
         if(cSim?.pavementArea)parts.push(`${Math.round(cSim.pavementArea)} m² cool pavement`)
         if(cSim?.roofArea)parts.push(`${Math.round(cSim.roofArea)} m² cool roof (${(cSim.watts/1000).toFixed(1)} kW avoided)`)
         simTxt=drop>0
-          ?`<br><b>Afternoon sensitivity:</b> 70 m cell ${baseT.toFixed(2)}°C → <b>${cSim.after.toFixed(2)}°C (${drop>=0.01?'−'+drop.toFixed(2)+'°C':'−<0.01°C'})</b> over 4,900 m² (${parts.join(', ')}).`
-          :`<br><b>Afternoon sensitivity:</b> No active interventions in this 70 m square yet.`
+          ?`<br><b>Afternoon sensitivity:</b> 70 m cell ${baseT.toFixed(2)}°C → <b>${cSim.after.toFixed(2)}°C (${drop>=0.01?'−'+drop.toFixed(2)+'°C':'−<0.01°C'})</b> over this native pixel (${parts.join(', ')}).`
+          :`<br><b>Afternoon sensitivity:</b> No modeled change under these settings.`
       }
-      const sign=baseAnom>=0?'+':''
+
       wardCellStatsEl.innerHTML=`<strong>70 m Zone ${cell.id} · ${cell.wardName}</strong>${riskBadge}<br>`+
-        `<b>Observed baseline:</b> ${baseT.toFixed(2)}°C ${isNight?'night':'afternoon'} (${sign}${baseAnom}°C vs Bengaluru) · Built-up ${cell.built??'—'}% · Trees ${cell.tree??'—'}% · ~${fmtNum(cell.density||0)}/km²${simTxt}`
+        `<b>Observed baseline:</b> ${baseT.toFixed(2)}°C ${isNight?'night':'afternoon'} (${fmtS(baseAnom)} vs Bengaluru) · Built-up ${cell.built??'—'}% · Trees ${cell.tree??'—'}% · ward density ${Number.isFinite(cell.density)?fmtNum(cell.density):'—'}/km²${simTxt}`
+      const px=wardIndexCache.get(selectedWard)?.displayPixels.find(p=>p.id===cell.id)
+      const dates=(isNight?px?.nightDates:px?.dayDates)||[]
+      if(isNight && px?.nightCount)wardCellStatsEl.append(' · '+px.warmNights+'/'+px.nightCount+' nights above matched reference')
+      if(dates.length){
+        const details=document.createElement('details')
+        const title=document.createElement('summary')
+        title.textContent=dates.length+' ECOSTRESS passes · '+(isNight?'night':'day')+' · acquisition times'
+        details.append(title,dates.join(' · '))
+        wardCellStatsEl.append(details)
+      }
     }
 
     function renderWardSchedule(wno,st,combined,idx,mode,scale,grown){
@@ -835,29 +931,47 @@ const bengaluruCity=(()=>{
       }
       const r=readRates(),isDay=mode!=='night'
       let totalCost=0,allPriced=true
-      const canUseCool=typeof itemContribution==='function'
+
       combined.forEach((site,i)=>{
         const tr=document.createElement('tr')
         const type=site.roof?'Cool roof':site.pavement?'Cool pavement':site.b?'Shade corridor':'Tree'
         const len=site.b?Math.hypot(site.b[0]-site.a[0],site.b[1]-site.a[1]):0
-        const qty=site.roof?`${fmtNum(Math.round(site.roof.area))} m²`:site.pavement?`${fmtNum(Math.round(len*5))} m²`:site.b?`${fmtNum(Math.round(len))} m`:'1 tree'
+        const qty=site.roof||site.pavement?format(quantity(site))+' m²':site.b?format(len)+' m':'1 tree'
         const cost=wSim.itemCost(site,r)
         if(cost===null)allPriced=false
         else totalCost+=cost
-        const mid=site.mid||(site.b?[(site.a[0]+site.b[0])/2,(site.a[1]+site.b[1])/2]:site.a)
+        const mid=site.b?[(site.a[0]+site.b[0])/2,(site.a[1]+site.b[1])/2]:site.mid||site.a
         const cell=idx.lookup(mid[0],mid[1],isDay?'DAY':'NIGHT',false)
-        const anom=cell?.realDelta
+        const anom=cell?.realDelta??cell?.delta
         const anomTxt=Number.isFinite(anom)?`${anom>=0?'+':''}${anom.toFixed(2)}°C`:'—'
-        const contrib=canUseCool?itemContribution(site,{grown,day:isDay,scale,cellArea:wSim.CELL_AREA}):{area:0,localDrop:null,zoneDrop:null,watts:0}
-        const dropTxt=isDay&&Number.isFinite(contrib.localDrop)
-          ?`<b>−${contrib.localDrop.toFixed(1)}°C local</b><br><small>${contrib.zoneDrop>=0.01?'−'+contrib.zoneDrop.toFixed(2)+'°C':'−<0.01°C'} 70 m avg${contrib.watts?' · '+(contrib.watts/1000).toFixed(1)+' kW':''}</small>`
-          :`<b>${fmtNum(Math.round(contrib.area))} m² footprint</b><br><small>Night ΔT illustrative</small>`
+        const contribution=st.lastSim?.contributions?.[i]
+        const marginal=contribution?.peakDrop
+        const dropTxt=Number.isFinite(marginal)
+          ?(marginal>0?nightDiffText(marginal):'0°C')+' marginal peak · '+contribution.cellIds.length+' cells'
+          :'See combined scenario'
         tr.innerHTML=`<td>${i+1}</td><td><b>${type}</b> (${qty})</td><td>${site.manual?'Manual':'Planned'}</td><td>${cell?.id||'—'}</td><td>${anomTxt}</td><td>${dropTxt}</td><td>${cost!==null?'₹'+fmtNum(cost):'Unpriced'}</td><td><button type="button" class="remove-row">Remove</button></td>`
         tr.querySelector('button').onclick=()=>{
           const tag=removeWardSite(st,site)
           setSimHint(`Removed ${tag} ${type.toLowerCase()}.`,'ok')
           renderWardLeaflet(wno,false,false)
         }
+        const info=document.createElement('small')
+        info.textContent=' · '+idx.toLatLon(mid).map(n=>n.toFixed(6)).join(', ')+' · '+(site.roof?'Building '+site.roof.id:
+          (site.surface||'street proxy')+' '+(site.route??''))+' · '+(cell?.riskTier||'unrated')+' ward risk · '+
+          (site.manual?'Manual. ':st.planMode==='budget'?wardStrategySel.selectedOptions[0].textContent+'. ':'Count target. ')+
+          (site.roof?'Verify ownership and coating.':site.pavement?'Verify paving and glare.':site.b?'Verify pedestrian access.':'Verify soil and utilities.')+
+          (contribution?.excludedArea?' Excluded '+format(contribution.excludedArea)+' m².':'')
+        tr.cells[2].append(info)
+        const locate=document.createElement('button')
+        locate.type='button'
+        locate.textContent='Locate'
+        locate.onclick=()=>{
+          selectedCellId=cell?.id??null
+          beforePane.map.setView(idx.toLatLon(mid),18,{animate:false})
+          renderWardLeaflet(wno,false,false)
+          beforeMapEl.scrollIntoView({block:'center'})
+        }
+        tr.lastElementChild.prepend(locate)
         wardScheduleRowsEl.append(tr)
       })
       if(wardScheduleTotalEl){
@@ -878,40 +992,30 @@ const bengaluruCity=(()=>{
 
       const cap=readCap(),isDay=mode!=='night'
       const enforceCap=wardEnforceCap?wardEnforceCap.checked:false
-      const highTotal=idx?.highRiskCount||0
+
       const wMeta=byNo.get(idx?.ward||selectedWard)
 
       if(!sim||!combined.length){
         costEl.textContent='₹0'
         mixEl.textContent=(st.planMode==='budget'||enforceCap)&&Number.isSafeInteger(cap)?`₹${fmtNum(cap)} cap ready`:'No active sites'
-        riskEl.textContent=`0 of ${highTotal} high-risk`
+        riskEl.textContent='0 sites · 0 cells'
         popEl.textContent=wMeta?`Ward census ~${fmtNum(wMeta.density)}/km²`:'Add sites or Apply ₹ plan'
         shadeEl.textContent='0 m²'
         walkEl.textContent='0 m shaded walkway'
         roofEl.textContent='0 m²'
         wattsEl.textContent=isDay?'0.0 kW avoided under peak sun':'Nighttime heat-storage drop unverified'
       }else{
-        const overCap=Number.isSafeInteger(cap)&&cap>=0&&sim.cost!==null&&sim.cost>cap
-        costEl.textContent=sim.cost!==null?`₹${fmtNum(sim.cost)}`:'Unpriced'
-        if(sim.cost===null)mixEl.textContent='Missing unit rate'
-        else if(overCap)mixEl.textContent=`Over ₹${fmtNum(cap)} cap · ${sim.trees}T · ${sim.corridors}C · ${sim.roofs}R`
-        else if(st.planMode==='budget'||enforceCap)mixEl.textContent=`${sim.trees}T · ${sim.corridors}C · ${sim.roofs}R (₹${fmtNum(Math.max(0,cap-sim.cost))} left)`
-        else mixEl.textContent=`${sim.trees}T · ${sim.corridors}C · ${sim.roofs}R (cap off)`
-
-        const touchedZones=new Map()
-        for(const sItem of combined){
-          const mid=sItem.mid||(sItem.b?[(sItem.a[0]+sItem.b[0])/2,(sItem.a[1]+sItem.b[1])/2]:sItem.a)
-          const c=idx?.lookup(mid[0],mid[1],isDay?'DAY':'NIGHT',false)
-          if(c)touchedZones.set(c.id,c)
-        }
-        const highReached=[...touchedZones.values()].filter(c=>c.riskTier==='High').length
-        riskEl.textContent=`${highReached} of ${highTotal} high-risk`
-        popEl.textContent=wMeta?`${touchedZones.size} 70 m zones · ~${fmtNum(wMeta.density)}/km²`:`${touchedZones.size} 70 m zones`
-
-        shadeEl.textContent=`${fmtNum(Math.round(sim.shadeArea*10)/10)} m²`
-        walkEl.textContent=isDay?`${fmtNum(Math.round(sim.walkMetres*10)/10)} m shaded walkway`:`${fmtNum(Math.round(sim.walkMetres*10)/10)} m daytime walk footprint`
-        roofEl.textContent=`${fmtNum(sim.roofArea)} m²`
-        wattsEl.textContent=isDay?`${(sim.watts/1000).toFixed(1)} kW avoided under peak sun`:'Nighttime heat-storage drop unverified'
+        const capped=st.planMode==='budget'||enforceCap
+        costEl.textContent=sim.cost!==null?'₹'+fmtNum(sim.cost):'Unpriced'
+        const balance=capped&&Number.isSafeInteger(cap)&&sim.cost!==null?cap-sim.cost:null
+        mixEl.textContent=[sim.trees+' trees',sim.corridors+' corridors',sim.roofs+' roofs',sim.pavements+' pavements',
+          balance===null?(capped?'Check rates and cap':'Cap off'):'₹'+fmtNum(Math.abs(balance))+(balance<0?' short':' left')].join(' · ')
+        riskEl.textContent=combined.length+' sites · '+sim.cellsCooled+' changed cells'
+        popEl.textContent='Ward risk '+(wMeta?.riskTier??'unknown')+' · beneficiaries unknown'
+        shadeEl.textContent=sim.shadeArea+' m²'+(isDay?'':' day footprint')
+        walkEl.textContent=sim.unknownWalk?'Path coverage incomplete':sim.walkMetres+' m of mapped path shade (day)'
+        roofEl.textContent=fmtNum(sim.roofArea)+' m²'
+        wattsEl.textContent=isDay?(sim.watts/1000).toFixed(1)+' kW avoided at assumed irradiance':'No direct solar benefit'
       }
 
       if(wardTempBannerEl){
@@ -919,10 +1023,15 @@ const bengaluruCity=(()=>{
         if(!combined.length){
           wardTempBannerEl.textContent='Click Apply ₹ plan, adjust Custom Count sliders, or place interventions on the map.'
         }else if(!isDay){
-          wardTempBannerEl.textContent=`Night what-if · Each 70 m square uses the assumed ${nightContrast}°C surface reduction weighted by treated footprint over 4,900 m². Actual night effects are unverified; no solar power is credited at night.`
+          wardTempBannerEl.textContent=`Night what-if · Each 70 m square uses the assumed ${nightContrast}°C surface reduction weighted by treated footprint over this native pixel. Actual night effects are unverified; no solar power is credited at night.`
         }else{
           const pk=sim?.peakDrop>0?(sim.peakDrop>=0.01?`−${sim.peakDrop.toFixed(2)}°C`:'−<0.01°C'):'0°C'
-          wardTempBannerEl.innerHTML=`<b>Daytime temperature sensitivity (${scale}× reference):</b> Peak 70 m block sensitivity <b>${pk}</b> across ${sim?.cellsCooled||0} micro-zone${sim?.cellsCooled===1?'':'s'} (area-weighted over 4,900 m²; local shaded/roof surfaces −9°C to −15°C).`
+          wardTempBannerEl.innerHTML=`<b>Daytime temperature sensitivity (${scale}× reference):</b> Peak 70 m block sensitivity <b>${pk}</b> across ${sim?.cellsCooled||0} micro-zone${sim?.cellsCooled===1?'':'s'} (illustrative area weighting over this native pixel).`
+        }
+        if(sim){
+          const missing=(sim.excludedGroundArea||0)+(sim.excludedRoofArea||0)
+          if(missing)wardTempBannerEl.append(' '+fmtNum(missing)+' m² excluded from temperature estimates.')
+          wardTempBannerEl.append(' Supported roof area '+format(sim.simulatedRoofArea)+' m². Small changes can fall below satellite uncertainty. Grid colors saturate at ±1°C.')
         }
       }
     }
@@ -955,7 +1064,7 @@ const bengaluruCity=(()=>{
         const inView=o=>o.maxX>=vx0&&o.minX<=vx1&&o.maxY>=vy0&&o.minY<=vy1
 
         if(showRds){
-          const visR=idx.roads.filter(inView).slice(0,2600)
+        const visR=idx.roads.filter(inView).slice(0,zCur>=16.5?Infinity:2600)
           const rScale=zCur>=17?0.48:zCur>=16?0.26:0.14
           for(const r of visR){
             L.polyline(r.coords.map(idx.toLatLon),{
@@ -968,12 +1077,12 @@ const bengaluruCity=(()=>{
         }
         if(showBld){
           const visB=idx.buildings.filter(inView)
-          const sortedB=visB.length>3200
+          const sortedB=zCur<16.5&&visB.length>3200
             ?visB.sort((a,b)=>(treatedRoofIds.has(b.id)?1e6:b.area)-(treatedRoofIds.has(a.id)?1e6:a.area)).slice(0,3200)
             :visB
           for(const b of sortedB){
             const isCool=pane.isAfter&&treatedRoofIds.has(b.id)
-            L.polygon(b.coords.map(idx.toLatLon),{
+            L.polygon([b.coords,...(b.holes||[])].map(r=>r.map(idx.toLatLon)),{
               color:isCool?'#0b5394':'#8c9690',
               weight:isCool?1.6:0.85,
               opacity:isCool?0.98:0.85,
@@ -994,28 +1103,13 @@ const bengaluruCity=(()=>{
           const isSel=selectedCellId===p.id
           const fill=cellColor(p,mode,wardMeanAnom,drop,nightWhatIf)
           const hasData=(mode==='trees'?p.tree:mode==='built'?p.built:(mode==='night'?p.nightAnom:p.dayAnom))!==null
-          const rect=L.rectangle([[p.lat-halfLat,p.lon-halfLon],[p.lat+halfLat,p.lon+halfLon]],{
+          const rect=L.polygon(p.corners||[[p.lat-halfLat,p.lon-halfLon],[p.lat-halfLat,p.lon+halfLon],[p.lat+halfLat,p.lon+halfLon],[p.lat+halfLat,p.lon-halfLon]],{
+            interactive:false,
             color:isSel?'#123932':drop>0?'#054c69':'#ffffff',
             weight:isSel?2.4:drop>0?1.8:0.95,
             opacity:isSel||drop>0?1:0.76,
             fillColor:fill,
             fillOpacity:hasData?0.56:0.46,
-          })
-          if(activeTool==='inspect'){
-            const aDay=p.dayAnom===null?'—':`${p.dayTemp}°C (${p.dayAnom>=0?'+':''}${p.dayAnom}°C)`
-            const aNight=p.nightAnom===null?'—':`${p.nightTemp}°C (${p.nightAnom>=0?'+':''}${p.nightAnom}°C)`
-            const dStr=drop>=0.01?`−${drop.toFixed(2)}°C`:(mode==='night'?nightDiffText(drop):'−<0.01°C')
-            const simLine=cSim&&drop>0?`<br><b>After interventions: ${cSim.after.toFixed(mode==='night'&&drop<0.01?3:2)}°C (${dStr})</b>`:''
-            rect.bindPopup(`<b>70 m Zone ${p.id} · W${w.ward} ${w.name}</b><br>Afternoon: ${aDay}<br>Night: ${aNight}<br>Built-up: ${p.built??'—'}% · Trees: ${p.tree??'—'}%${simLine}`)
-          }
-          rect.on('click',e=>{
-            L.DomEvent.stopPropagation(e)
-            if(activeTool!=='inspect'){
-              handleWardMapAction(wno,e.latlng.lat,e.latlng.lng)
-              return
-            }
-            selectedCellId=p.id
-            renderWardLeaflet(wno,false,false)
           })
           rect.addTo(pane.gridGroup)
         }
@@ -1048,15 +1142,16 @@ const bengaluruCity=(()=>{
             weight:1.2,
             fillColor:'#2d8a4e',
             fillOpacity:0.88,
-            interactive:activeTool==='inspect',
+            interactive:false,
           })
-          if(activeTool==='inspect'){
-            m.bindPopup(`<b>Tree Canopy · W${w.ward} ${w.name}</b><br>Tree cover: ${p.tree}% · Built-up: ${p.built}%`)
-          }
           m.addTo(pane.treeGroup)
         }
       }
 
+      if(selectedCellId&&(!showHeat||styleMode==='smooth')){
+        const cell=pixels.find(p=>p.id===selectedCellId)
+        if(cell?.corners)L.polygon(cell.corners,{fill:false,color:'#123932',interactive:false}).addTo(pane.gridGroup)
+      }
       // Cool pavements on Before (dashed) and After (cyan-blue filled strip)
       if(idx&&sim?.pavementsRings?.length){
         for(const pav of sim.pavementsRings){
@@ -1136,10 +1231,11 @@ const bengaluruCity=(()=>{
 
       const selCell=selectedCellId?pixels.find(p=>p.id===selectedCellId):null
       if(selCell&&!(pane.isAfter&&cooledIds.has(selCell.id))){
-        const val=mode==='night'?selCell.nightTemp:selCell.dayTemp
-        const anom=mode==='night'?selCell.nightAnom:selCell.dayAnom
+        const observed=mode==='night'?selCell.nightTemp:selCell.dayTemp
+        const val=applyDrops&&Number.isFinite(observed)?round(observed-(sim.cells.get(selCell.id)?.drop||0),2):observed
+        const anom=(mode==='night'?selCell.nightAnom:selCell.dayAnom)-(applyDrops?(sim.cells.get(selCell.id)?.drop||0):0)
         const txt=mode==='trees'?`${selCell.tree}% trees`:mode==='built'?`${selCell.built}% built`
-          :(val!==null?`${val}°C (${anom>=0?'+':''}${anom}°C)`:'Unobserved')
+          :(val!==null?`${val}°C (${fmtS(anom)})`:'Unobserved')
         addPillBadge(pane,selCell.lat,selCell.lon,txt,(anom??0)>=0?'hot':'cool')
       }else if(!selCell&&hottest&&(!pane.isAfter||!applyDrops)){
         const hp=hottest.p
@@ -1155,31 +1251,37 @@ const bengaluruCity=(()=>{
     function renderWardLeaflet(wno,refit=false,replan=false){
       const w=byNo.get(wno)
       if(!w||(!beforePane&&!afterPane))return
+      if(lastWard!==wno){
+        lastWard=wno
+        setTool('inspect',false)
+        selectedCellId=null
+        refit=true
+      }
       const st=getWardState(wno)
       syncWardPlannerUI(st)
 
-      const pixels=wardPixels(wno)
+      const pixels=wardIndexCache.get(wno)?.displayPixels||wardPixels(wno)
       const mode=wardHeatModeSel?wardHeatModeSel.value:'day'
       const styleMode=wardHeatStyleSel?wardHeatStyleSel.value:'grid'
       const showHeat=wardShowHeatCb?wardShowHeatCb.checked:true
       const showBld=wardShowBuildingsCb?wardShowBuildingsCb.checked:true
       const showRds=wardShowRoadsCb?wardShowRoadsCb.checked:true
       const showTrees=wardShowTreesCb?wardShowTreesCb.checked:true
-      const showTiles=wardShowTilesCb?wardShowTilesCb.checked:true
+      const showTiles=!!wardShowTilesCb?.checked
       const grown=wardGrownCb?wardGrownCb.checked:false
       const scale=Number(wardResearchScale?.value)||1
       const lock=wardLockPlanCb?wardLockPlanCb.checked:true
-      const phaseForPlan=mode==='night'?'night':'day'
+
 
       if(wardTitleEl)wardTitleEl.textContent=`Ward ${w.ward} · ${w.name}`
       if(wardSubEl)wardSubEl.textContent=`${(w.const||'').toUpperCase()} CONSTITUENCY · ${w.areaKm2} KM² · BEFORE & AFTER 2D WARD SIMULATOR`
       if(wardLegendEl){
         const rampCls=mode==='built'?'built':mode==='trees'?'trees':''
         const txt=mode==='night'?'Nighttime surface vs. Bengaluru mean · Cooler to Hotter · Grey = incomplete'
-          :mode==='built'?'Built-up surface % (Overture roofs + ESA WorldCover 10 m)'
-          :mode==='trees'?'Tree canopy % (ESA WorldCover 10 m)'
+          :mode==='built'?'Built-up share · ESA WorldCover 2021 class 50'
+          :mode==='trees'?'Tree share · ESA WorldCover 2021 class 10'
           :'Afternoon surface vs. Bengaluru mean · Cooler to Hotter · Grey = incomplete'
-        wardLegendEl.innerHTML=`<span class="ramp ${rampCls}"></span><span>${txt}</span>`
+        wardLegendEl.innerHTML=`<span class="ramp ${rampCls}"></span><span>${txt}${styleMode==='smooth'?' · Smoothed for display only. Inspect the source cell for values.':''}</span>`
       }
 
       if(refit){
@@ -1196,100 +1298,71 @@ const bengaluruCity=(()=>{
 
       const idx=wardIndexCache.get(wno)
       if(!idx){
-        if(refit)focusWardHotspot(wno,17.5)
-        if(wardStatusEl)wardStatusEl.textContent=`${pixels.length} cells · loading Overture roofs & roads...`
-        loadWardIndex(wno).then(loaded=>{if(loaded&&selectedWard===wno)renderWardLeaflet(wno,refit||!st.hasPlan,replan||!st.hasPlan)})
+        blockOutputs('Loading W'+wno+' · local roofs and roads…')
+        const token=++generation
+        loadWardIndex(wno).then(loaded=>{
+          if(token!==generation||selectedWard!==wno)return
+          if(loaded){renderWardLeaflet(wno,true,replan);return}
+          blockOutputs('Ward data unavailable. ')
+          const retry=document.createElement('button')
+          retry.type='button'
+          retry.textContent='Retry W'+wno
+          retry.onclick=()=>renderWardLeaflet(wno,true,true)
+          wardStatusEl.append(retry)
+        })
         return
       }
-      if(wardStatusEl)wardStatusEl.textContent=`${pixels.length} cells · ${idx.buildings.length.toLocaleString('en-IN')} Overture roofs · ${idx.roads.length.toLocaleString('en-IN')} roads`
-
-      const r=readRates()
-      const budgetCap=readCap()
-      const enforceCap=wardEnforceCap?wardEnforceCap.checked:false
-      const sumCost=list=>{
-        if(!list.length)return 0
-        const cs=list.map(sItem=>wSim.itemCost(sItem,r))
-        return cs.includes(null)?null:cs.reduce((a,b)=>a+b,0)
-      }
-
-      let budgetMsg=''
-      if(!st.hasPlan||replan||!lock){
-        if(st.planMode==='budget'){
-          if(!Number.isSafeInteger(budgetCap)||budgetCap<0){
-            st.rawAuto=[];st.rawGains=[]
-            budgetMsg='Enter a whole-rupee budget ≥ 0.'
-          }else if(!Object.values(r).some(v=>Number.isFinite(v)&&v>0)){
-            st.rawAuto=[];st.rawGains=[]
-            budgetMsg='Enter at least one positive unit rate.'
-          }else{
-            const mSpent=st.manualItems.length?(sumCost(st.manualItems)??budgetCap):0
-            const avail=Math.max(0,budgetCap-mSpent)
-            const rec=wSim.recommendForWard(idx,{
-              budget:avail,rates:r,phase:phaseForPlan,
-              strategy:wardStrategySel?.value||'mixed',grown,
-            })
-            st.rawAuto=rec.items;st.rawGains=rec.gains
-          }
-        }else{
-          const trees=Number(wardTreesCountEl?.value)||0
-          const corridors=Number(wardCorridorsCountEl?.value)||0
-          const roofs=Number(wardRoofsCountEl?.value)||0
-          const mSpent=st.manualItems.length?(sumCost(st.manualItems)??0):0
-          const maxBudget=enforceCap&&Number.isSafeInteger(budgetCap)&&budgetCap>=0?Math.max(0,budgetCap-mSpent):null
-          const res=wSim.planCountsForWard(idx,{
-            trees,corridors,roofs,focus:wardFocusSel?.value||'risk',
-            grown,phase:phaseForPlan,maxBudget,rates:r,
-          })
-          st.rawAuto=res.items;st.rawGains=res.gains
-        }
-        st.hasPlan=true
-      }
-
-      const kept=st.rawAuto.filter(sItem=>!st.excludedKeys.has(siteKey(sItem)))
-      const counts={tree:0,path:0,roof:0}
-      for(const sItem of kept)counts[sItem.roof?'roof':sItem.b?'path':'tree']++
-      if(st.planMode==='budget'){
-        if(wardTreesCountEl)wardTreesCountEl.value=counts.tree
-        if(wardCorridorsCountEl)wardCorridorsCountEl.value=counts.path
-        if(wardRoofsCountEl)wardRoofsCountEl.value=counts.roof
-      }
-
-      const combined=[...kept]
-      const mCounts={tree:0,corridor:0,roof:0,pavement:0}
-      for(const m of st.manualItems){
-        if(!shadeMod||!combined.some(a=>shadeMod.clashes(m,a))){
-          combined.push(m)
-          mCounts[m.roof?'roof':m.pavement?'pavement':m.b?'corridor':'tree']++
+      const inputs=settings(st)
+      const stamp=wardUI.signature(inputs)
+      const reuse=st.hasPlan&&!replan&&stamp===st.signature
+      const pool=wSim.buildWardPool(idx,grown,inputs.phase)
+      const sites=inputs.matched?pool.filter(s=>{
+        const cell=idx.lookup(...s.mid,inputs.phase)
+        return (inputs.phase==='DAY'?cell?.dayCount:cell?.nightCount)===8
+      }):pool
+      const plan=SHADEPlan.resolve({...inputs,sites,manual:st.manualItems,excluded:st.excludedKeys,locked:reuse?st.rawAuto:null})
+      const {combined,counts}=plan
+      st.rawAuto=plan.auto
+      st.rawGains=plan.gains
+      st.hasPlan=plan.valid
+      if(inputs.mode==='budget'){
+        for(const [el,n] of [[wardTreesCountEl,counts.tree],[wardCorridorsCountEl,counts.path],[wardRoofsCountEl,counts.roof]]){
+          el.max=Math.max(n,+el.max)
+          el.value=n
         }
       }
+      st.signature=wardUI.signature(settings(st))
       st.lastCombined=combined
-
+      st.valid=plan.valid
+      const r=inputs.rates
+      const mCounts={tree:0,corridor:0,roof:0,pavement:0}
+      for(const m of st.manualItems)mCounts[m.roof?'roof':m.pavement?'pavement':m.b?'corridor':'tree']++
+      if(wardStatusEl)wardStatusEl.textContent=pixels.length+' cells · '+fmtNum(idx.buildings.length)+' roofs · '+fmtNum(idx.roads.length)+' roads · overview limited to 3,200 roofs and 2,600 roads. At editing zoom (16.5+) all visible features are drawn.'
+      for(const name of ['wardPrint','wardSave','wardShowNightPeak']){
+        const el=document.getElementById(name)
+        if(el)el.disabled=name!=='wardShowNightPeak'&&(!plan.valid||!combined.length)
+      }
       if(wardTreesValEl)wardTreesValEl.textContent=counts.tree+(mCounts.tree?` +${mCounts.tree}`:'')
       if(wardCorridorsValEl)wardCorridorsValEl.textContent=counts.path+(mCounts.corridor?` +${mCounts.corridor}`:'')
       if(wardRoofsValEl)wardRoofsValEl.textContent=counts.roof+(mCounts.roof?` +${mCounts.roof}`:'')
-      if(wardUndoBtn)wardUndoBtn.disabled=!st.manualItems.length&&!anchor
+      if(wardUndoBtn)wardUndoBtn.disabled=!st.history.length&&!anchor
       if(wardClearManualBtn)wardClearManualBtn.disabled=!st.manualItems.length&&!anchor
       if(wardRestoreRemovedBtn){
         wardRestoreRemovedBtn.hidden=!st.excludedKeys.size
         if(st.excludedKeys.size)wardRestoreRemovedBtn.textContent=`Restore removed (${st.excludedKeys.size})`
       }
 
-      const totalSpent=sumCost(combined)
-      const overCap=Number.isSafeInteger(budgetCap)&&budgetCap>=0&&totalSpent!==null&&totalSpent>budgetCap
-      if(!budgetMsg){
-        if(st.planMode==='budget'&&Number.isSafeInteger(budgetCap)&&budgetCap>=0){
-          budgetMsg=totalSpent!==null
-            ?`Budget Cap · ₹${fmtNum(totalSpent)} of ₹${fmtNum(budgetCap)} cap (₹${fmtNum(Math.max(0,budgetCap-totalSpent))} unused)`
-            :'Budget Cap · Missing unit rate'
-        }else{
-          budgetMsg=combined.length
-            ?(totalSpent!==null?`Custom Count${enforceCap?' (capped)':''} · Est. ₹${fmtNum(totalSpent)}`+(overCap?` (over ₹${fmtNum(budgetCap)})`:''):'Custom Count · Missing unit rate')
-            :'Plan cleared · ₹0'
-        }
-      }
-      if(wardBudgetStatus)wardBudgetStatus.textContent=budgetMsg
-
-      const sim=wSim.simulateWard(idx,combined,{day:mode!=='night',grown,scale,nightContrast,rates:r})
+      const capped=inputs.mode==='budget'||inputs.enforce
+      const budgetMsg=plan.valid?'₹'+fmtNum(plan.spent)+(capped?' of ₹'+fmtNum(inputs.cap)+' · ₹'+fmtNum(inputs.cap-plan.spent)+' left':' · uncapped'):'Infeasible draft · '+plan.error
+      const rationale=inputs.mode==='budget'?wardStrategySel.selectedOptions[0].textContent:wardFocusSel.selectedOptions[0].textContent
+      wardBudgetStatus.textContent=[budgetMsg,rationale,plan.shortfall,
+        plan.eligible+' eligible candidates in this phase · '+combined.length+' sites · '+mCounts.pavement+' pavements',
+        lock&&reuse?'Locations held · rerun to rank this phase':'',
+        idx.poolStats?'Sampled '+idx.poolStats.sampledCells+' of '+idx.poolStats.eligibleCells+' warm cells · '+idx.poolStats.rejected+' screened out of '+idx.poolStats.considered:''
+      ].filter(Boolean).join(' · ')
+      wardBudgetStatus.classList.toggle('ward-invalid',!plan.valid)
+      const sim=wSim.simulateWard(idx,combined,{day:mode!=='night',grown,scale,nightContrast,irradiance:inputs.flux,rates:r})
+      if(wardFlux)wardFlux.disabled=mode==='night'
       st.lastSim=sim
       if(refit)focusWardHotspot(wno,17.5)
 
@@ -1329,7 +1402,18 @@ const bengaluruCity=(()=>{
       const selCell=selectedCellId?pixels.find(p=>p.id===selectedCellId):null
       const peakCooled=sim.cells.size?[...sim.cells.values()].sort((a,b)=>b.drop-a.drop)[0]:null
       const refCell=selCell||(peakCooled?idx.cellMap.get(peakCooled.id):null)||hottest?.p
-      renderWardZoneCard(selCell?idx.cellMap.get(selCell.id):null,sim,mode,nightContrast)
+      if(!selectedCellId&&refCell)selectedCellId=refCell.id
+      if(lastContext?.idx!==idx || lastContext.mode!==mode){
+        cellPicker.replaceChildren(...idx.cells.map((c,i)=>{
+          const t=mode==='night'?c.nightTemp:mode==='trees'?c.tree:mode==='built'?c.built:c.dayTemp
+          return new Option(c.id+' · '+(t==null?'no reading':t+(['built','trees'].includes(mode)?'%':'°C')),String(i))
+        }))
+      }
+      cellPicker.value=String(idx.cells.indexOf(idx.cellMap.get(selectedCellId)))
+      cellPicker.disabled=cellAction.disabled=!idx.cells.length
+      renderWardZoneCard(idx.cellMap.get(selectedCellId),sim,mode,nightContrast)
+      if(refCell)wardLegendEl.append(' · Comparing '+refCell.id)
+      if(hottest&&coolest)wardLegendEl.append(' · Observed range '+coolest.val+' to '+hottest.val+(mode==='trees'||mode==='built'?'%':'°C vs city'))
 
       if(beforeTempEl&&afterTempEl){
         if(mode==='built'||mode==='trees'){
@@ -1357,6 +1441,7 @@ const bengaluruCity=(()=>{
       }
 
       const ctx={wno,w,idx,pixels,items:combined,sim,mode,styleMode,showHeat,showBld,showRds,showTrees,showTiles,grown,wardMeanAnom,hottest,coolest}
+      lastContext=ctx
       populateWardPane(beforePane,ctx)
       populateWardPane(afterPane,ctx)
     }
@@ -1384,12 +1469,16 @@ const bengaluruCity=(()=>{
 
     function renderWeatherBanner(layer,censusWeight){
       if(!wxBanner)return
+      if(!['day','night','exposure'].includes(layer)){
+        wxBanner.textContent='Ward summaries · ESA WorldCover 2021 class 50 (built-up), class 10 (trees), Census of India 2011. Associations and risk are descriptive.'
+        return
+      }
       const isNight=layer==='night'||layer==='exposure'
       const wx=isNight?data.weather.night:data.weather.day
       const passCnt=isNight?data.passes.night.length:data.passes.day.length
       const cwNote=censusWeight==='none'?'':` · Census overlay: ${censusWeight==='child'?'Children 0–6 /km²':censusWeight==='worker'?'Workers /km²':'Total Density /km²'}`
       wxBanner.innerHTML=isNight
-        ? `<b>ERA5 Night Weather (${passCnt} passes):</b> Air <b>${wx.airTempMean}°C</b> (${wx.airTempMin}–${wx.airTempMax}°C) · RH <b>${wx.rhMean}%</b> · Wind <b>${wx.windMean} km/h</b> · Stored heat release vs city surface mean <b>${data.nightRefC}°C</b>${cwNote}`
+        ? `<b>ERA5 Night Weather (${passCnt} passes):</b> Air <b>${wx.airTempMean}°C</b> (${wx.airTempMin}–${wx.airTempMax}°C) · RH <b>${wx.rhMean}%</b> · Wind <b>${wx.windMean} km/h</b> · Nighttime city surface mean <b>${data.nightRefC}°C</b>${cwNote}`
         : `<b>ERA5 Afternoon Weather (${passCnt} passes):</b> Air <b>${wx.airTempMean}°C</b> (${wx.airTempMin}–${wx.airTempMax}°C) · RH <b>${wx.rhMean}%</b> · Solar <b>${wx.solarMean} W/m²</b> · Wind <b>${wx.windMean} km/h</b> · Surface baseline <b>${data.dayRefC}°C</b>${cwNote}`
     }
 
@@ -1433,9 +1522,9 @@ const bengaluruCity=(()=>{
 
     function renderDetail(w){
       if(!detailEl||!w)return
-      const tierCls=(w.riskTier||'low').toLowerCase()
-      const dayEst=w.dayAnom===null?'—':`${round(data.dayRefC+w.dayAnom,1)}°C`
-      const nightEst=w.nightAnom===null?'—':`${round(data.nightRefC+w.nightAnom,1)}°C`
+      const tierCls=(w.riskTier||'unknown').toLowerCase()
+      const dayEst=Number.isFinite(w.dayTemp)?w.dayTemp.toFixed(2)+'°C':'—'
+      const nightEst=Number.isFinite(w.nightTemp)?w.nightTemp.toFixed(2)+'°C':'—'
       detailEl.innerHTML=`
         <div class="city-detail-head">
           <div>
@@ -1444,8 +1533,9 @@ const bengaluruCity=(()=>{
           </div>
           <span class="risk-pill ${tierCls}">${w.riskTier??'—'} Risk · ${w.riskScore??'—'}/100</span>
         </div>
+        <p class="city-detail-foot">${w.riskComponents?'Ward screening score · heat '+w.riskComponents.thermal+'/45 · environment '+w.riskComponents.environment+'/30 · population '+w.riskComponents.population+'/25. The pixels show ward context only.':'Insufficient evidence for a ward score.'} <a href="thermal.md">Scoring method</a></p>
         <div class="city-metrics">
-          <div><small>Afternoon Surface (Hot ↔ Cold)</small><strong>${dayEst}</strong><em>${fmtS(w.dayAnom)} vs city (${w.dayPasses}/${s.dayPassCount} passes)</em></div>
+          <div><small>Daytime surface</small><strong>${dayEst}</strong><em>${fmtS(w.dayAnom)} vs city (${w.dayPasses}/${s.dayPassCount} passes)</em></div>
           <div><small>Nighttime Surface</small><strong>${nightEst}</strong><em>${fmtS(w.nightAnom)} vs city (${w.nightPasses}/${s.nightPassCount} passes)</em></div>
           <div><small>Built-Up / Trees</small><strong>${w.builtPct}% / ${w.treePct}%</strong><em>ESA WorldCover 10 m</em></div>
           <div><small>Census Population</small><strong>${w.density.toLocaleString('en-IN')}/km²</strong><em>${w.pop.toLocaleString('en-IN')} across ${w.areaKm2} km²</em></div>
@@ -1454,9 +1544,79 @@ const bengaluruCity=(()=>{
       `
     }
 
+    // R5 • restore against local geometry only. Never trust imported effects or prices.
+    window.wardDraft={
+      snapshot(){
+        if(!lastContext||lastContext.wno!==selectedWard)throw Error('Wait for the ward to finish loading.')
+        const st=getWardState(selectedWard)
+        return {...settings(st),ward:selectedWard,items:st.lastCombined,valid:st.valid,excluded:[...st.excludedKeys],
+          idx:lastContext.idx,sim:st.lastSim,layer:wardHeatModeSel.value}
+      },
+      async restore(d){
+        const wno=d.ward
+        if(!byNo.has(wno)||!['budget','counts'].includes(d.mode)||!['DAY','NIGHT'].includes(d.phase))throw Error('Invalid ward or planning mode')
+        const fields=[[wardFocusSel,d.counts?.focus],[wardStrategySel,d.strategy],[wardResearchScale,d.scale],[wardNightContrast,d.nightContrast]]
+        if(wardFlux)fields.push([wardFlux,d.flux??854])
+        if(fields.some(([el,v])=>![...el.options].some(o=>o.value===String(v))))throw Error('Unknown ward settings')
+        const counts=[[wardTreesCountEl,d.counts.trees],[wardCorridorsCountEl,d.counts.corridors],[wardRoofsCountEl,d.counts.roofs]]
+        if(counts.some(([el,n])=>!Number.isInteger(n)||n<0||n>5000))throw Error('Invalid ward counts')
+        if(!Array.isArray(d.excluded)||d.excluded.some(k=>typeof k!=='string'||k.length>500))throw Error('Invalid exclusions')
+        const rates=[[wardTreeRateEl,d.rates.tree],[wardPathRateEl,d.rates.path],[wardRoofRateEl,d.rates.roof],[wardPavementRateEl,d.rates.pavement]]
+        if(rates.some(([,v])=>v!=null&&(!Number.isFinite(v)||v<=0)))throw Error('Invalid ward rates')
+        if(d.cap!=null&&(!Number.isSafeInteger(d.cap)||d.cap<0))throw Error('Invalid ward budget')
+        const token=generation
+        const idx=await loadWardIndex(wno)
+        if(!idx||token!==generation)throw Error('Ward changed or unavailable. Retry import.')
+        const items=SHADEPlan.unpack(d.items,idx.buildings)
+        const validate=site=>{
+          if(site.roof)return idx.validRoof(site.roof)?site:null
+          if(!site.b)return wSim.tryPlaceTree(idx,...site.a).item
+          const [a,b]=site.walk||[site.a,site.b]
+          return wSim.tryPlaceSegment(idx,a,b,[],site.pavement).item
+        }
+        const pool=wSim.buildWardPool(idx,d.grown,d.phase).slice()
+        const known=new Set(pool.map(siteKey))
+        if(items.some(s=>!s.manual&&!known.has(siteKey(s)))){
+          for(const phase of ['DAY','NIGHT'])for(const grown of [false,true])pool.push(...wSim.buildWardPool(idx,grown,phase))
+        }
+        const recovered=wardUI.recover(items,{key:siteKey,pool,validate,clashes:shadeMod.clashes})
+        const excluded=new Set(d.excluded)
+        if(recovered.some(s=>!s.manual&&excluded.has(siteKey(s))))throw Error('An excluded site is active')
+        verifyDraftCost(d,recovered)
+        for(const [el,n] of counts)el.max=Math.max(n,+el.max)
+        for(const [el,value] of [...fields,...counts,...rates,[wardBudgetInput,d.cap]])el.value=value??''
+        wardHeatModeSel.value=d.phase==='NIGHT'?'night':(['trees','built'].includes(d.layer)?d.layer:'day')
+        wardLockPlanCb.checked=!!d.locked
+        wardMatched.checked=!!d.matched
+        wardGrownCb.checked=!!d.grown
+        wardEnforceCap.checked=!!d.enforce
+        const st=getWardState(wno)
+        st.history=[]
+        st.planMode=d.mode
+        st.manualItems=recovered.filter(s=>s.manual)
+        st.rawAuto=recovered.filter(s=>!s.manual)
+        st.excludedKeys=excluded
+        st.hasPlan=true
+        st.signature=wardUI.signature(settings(st))
+        selectedWard=wno
+        setTool('inspect',false)
+        renderAll(true)
+      }
+    }
+
+    let page=0
+    const pager=document.createElement('div')
+    pager.className='ward-pager'
+    pager.setAttribute('aria-live','polite')
+    rowsEl?.closest('.city-table-wrap')?.before(pager)
     function renderAll(refitWard=false){
       const layer=layerSel?layerSel.value:'day'
-      const censusWeight=censusSel?censusSel.value:'none'
+      if(censusSel){
+        censusSel.disabled=!['day','night','exposure'].includes(layer)
+        censusSel.options[0].disabled=layer==='exposure'
+        if(layer==='exposure'&&censusSel.value==='none')censusSel.value='density'
+      }
+      const censusWeight=censusSel?.disabled?'none':layer==='exposure'&&censusSel?.value==='none'?'density':censusSel?.value||'none'
       const showPilot=pilotCb?pilotCb.checked:true
       const showBorders=bordersCb?bordersCb.checked:true
       const isRaster=layer==='day'||layer==='night'||layer==='exposure'
@@ -1480,6 +1640,11 @@ const bengaluruCity=(()=>{
       renderDetail(byNo.get(selectedWard)||data.wards[0])
       renderWardLeaflet(selectedWard,refitWard)
 
+      renderRows()
+    }
+    function renderRows(){
+      const layer=layerSel?.value||'day'
+      const censusWeight=censusSel?.disabled?'none':censusSel?.value||'none'
       const q=searchEl?searchEl.value:''
       const tier=tierSel?tierSel.value:'all'
       const sortKey=sortSel?sortSel.value:'riskScore'
@@ -1498,19 +1663,40 @@ const bengaluruCity=(()=>{
         return vb-va||a.ward-b.ward
       })
       if(rowsEl){
-        rowsEl.innerHTML=matches.slice(0,25).map((w,idx)=>`
-          <tr class="${w.ward===selectedWard?'is-row-selected':''}" data-ward="${w.ward}">
-            <td>${idx+1}</td>
+        const pages=Math.max(1,Math.ceil(matches.length/25))
+        page=Math.min(page,pages-1)
+        const offset=25*page
+        pager.replaceChildren()
+        for(const [label,increment] of [['Previous',-1],['Next',1]]){
+          const btn=document.createElement('button')
+          btn.type='button'
+          btn.textContent=label
+          btn.disabled=page+increment<0||page+increment>=pages
+          btn.onclick=()=>{page+=increment;renderRows()}
+          pager.append(btn)
+        }
+        pager.append('Table only · '+matches.length+' matches · '+(page+1)+' / '+pages)
+        const head=rowsEl.closest('table').querySelector('thead tr')
+        if(head.children.length===8)head.append(document.createElement('th'))
+        head.lastElementChild.textContent='Exposure /100 · '+phaseForExp+' × '+cwForExp
+        rowsEl.innerHTML=matches.slice(offset,offset+25).map((w,idx)=>`
+          <tr class="${w.ward===selectedWard?'is-row-selected':''}" data-ward="${w.ward}" tabindex="0" aria-selected="${w.ward===selectedWard}">
+            <td>${offset+idx+1}</td>
             <td><b>W${w.ward}</b> ${w.name}${w.pilot?' <span class="pilot-tag">Pilot</span>':''}</td>
             <td>${w.riskScore??'—'}</td>
             <td>${fmtS(w.nightAnom)}</td>
             <td>${fmtS(w.dayAnom)}</td>
             <td>${w.builtPct}%</td>
             <td>${w.treePct}%</td>
-            <td>${w.density.toLocaleString('en-IN')}</td>
+            <td>${w.density.toLocaleString('en-IN')}</td><td>${wardExposureScore(w,phaseForExp,cwForExp)??'—'}</td>
           </tr>
-        `).join('')||`<tr><td colspan="8" class="empty">No wards match "${q}".</td></tr>`
+        `).join('')
+        if(!matches.length){
+          const msg=rowsEl.insertRow().insertCell()
+          msg.colSpan=9;msg.className='empty';msg.textContent='No wards match “'+q+'”.'
+        }
         rowsEl.querySelectorAll('tr[data-ward]').forEach(tr=>{
+          tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tr.click()}}
           tr.addEventListener('click',()=>{selectedWard=Number(tr.dataset.ward);renderAll(true)})
         })
       }
@@ -1528,10 +1714,17 @@ const bengaluruCity=(()=>{
         if(!c||!c.ward){hoverTip.hidden=true;return}
         const layer=layerSel?layerSel.value:'day'
         const isDay=layer==='day'
-        const tStr=isDay?(c.dayTemp===null?'Lake / No data':`${c.dayTemp}°C (${c.dayAnom>=0?'+':''}${c.dayAnom}°C)`)
-                        :(c.nightTemp===null?'Lake / No data':`${c.nightTemp}°C (${c.nightAnom>=0?'+':''}${c.nightAnom}°C)`)
+        const w=c.ward,weight=censusSel?.value||'none'
+        const t=isDay?c.dayTemp:c.nightTemp
+        const anomaly=isDay?c.dayAnom:c.nightAnom
+        const n=(isDay?c.dayDates:c.nightDates).length
+        const weighting=weight==='none'?'density':weight
+        const overlay=layer==='exposure'||weight!=='none'
+        const title={built:w.builtPct+'% built-up',trees:w.treePct+'% tree cover',risk:'Risk '+(w.riskScore??'—')+'/100',density:fmtNum(w.density)+' residents/km²'}
+        const metric=title[layer]||(!Number.isFinite(t)?'No observation':(isDay?'Day':'Night')+' '+t+'°C · '+fmtS(anomaly)+' · '+n+' passes'+
+          (overlay?' · '+weighting+' exposure '+Math.round(100*cellExposure(anomaly,w,weighting))+'/100':''))
         hoverTip.hidden=false
-        hoverTip.innerHTML=`<b>W${c.ward.ward} ${c.ward.name}</b> · ${isDay?'Afternoon':'Night'} <b>${tStr}</b> · Density ${c.ward.density.toLocaleString('en-IN')}/km² · 0–6 yrs ${c.ward.childPct}%`
+        hoverTip.textContent='W'+w.ward+' '+w.name+' · '+metric
       })
       wrap.addEventListener('mouseleave',()=>{hoverTip.hidden=true})
     }
@@ -1562,16 +1755,21 @@ const bengaluruCity=(()=>{
     }
     if(wardModeCountsBtn){
       wardModeCountsBtn.addEventListener('click',()=>{
-        getWardState(selectedWard).planMode='counts'
-        renderWardLeaflet(selectedWard,false,true)
+        const st=getWardState(selectedWard)
+        if(st.planMode==='budget'){
+          st.planMode='counts'
+          wardEnforceCap.checked=true
+          st.signature=wardUI.signature(settings(st))
+        }
+        renderWardLeaflet(selectedWard,false,false)
       })
     }
     if(wardRunPlanBtn){
       wardRunPlanBtn.addEventListener('click',()=>{
         const st=getWardState(selectedWard)
         st.planMode='budget'
-        st.excludedKeys.clear()
-        setSimHint('Applied ₹ budget plan using mixed Yeshwanthpur strategy.','ok')
+        setTool('inspect',false)
+        setSimHint('Ranking with '+wardStrategySel.selectedOptions[0].textContent+' · manual edits and exclusions preserved.')
         renderWardLeaflet(selectedWard,false,true)
       })
     }
@@ -1579,7 +1777,8 @@ const bengaluruCity=(()=>{
       wardPresetClearBtn.addEventListener('click',()=>{
         const st=getWardState(selectedWard)
         st.planMode='counts'
-        st.rawAuto=[];st.rawGains=[];st.manualItems=[];st.excludedKeys.clear();st.hasPlan=true
+        setTool('inspect',false)
+        st.history=[];st.rawAuto=[];st.rawGains=[];st.manualItems=[];st.excludedKeys.clear();st.hasPlan=true
         anchor=null;hoverLatLon=null;drawHoverPreview()
         if(wardTreesCountEl)wardTreesCountEl.value=0
         if(wardCorridorsCountEl)wardCorridorsCountEl.value=0
@@ -1592,12 +1791,20 @@ const bengaluruCity=(()=>{
       wardUndoBtn.addEventListener('click',()=>{
         const st=getWardState(selectedWard)
         if(anchor){anchor=null;hoverLatLon=null;drawHoverPreview();setSimHint('Cancelled corridor/pavement start point.');renderWardLeaflet(selectedWard,false,false);return}
-        if(st.manualItems.length){st.manualItems.pop();setSimHint('Removed last manual intervention.');renderWardLeaflet(selectedWard,false,false)}
+        const edit=st.history.pop()
+        if(!edit)return
+        st.manualItems=edit.manual
+        st.excludedKeys=edit.excluded
+        st.rawAuto=edit.auto
+        st.signature=edit.stamp
+        setSimHint('Undid the last map edit.')
+        renderWardLeaflet(selectedWard,false,false)
       })
     }
     if(wardClearManualBtn){
       wardClearManualBtn.addEventListener('click',()=>{
         const st=getWardState(selectedWard)
+        rememberWardEdit(st)
         anchor=null;hoverLatLon=null;drawHoverPreview();st.manualItems=[]
         setSimHint('Cleared all manual ward interventions.')
         renderWardLeaflet(selectedWard,false,false)
@@ -1605,9 +1812,10 @@ const bengaluruCity=(()=>{
     }
     if(wardRestoreRemovedBtn){
       wardRestoreRemovedBtn.addEventListener('click',()=>{
+        rememberWardEdit(getWardState(selectedWard))
         getWardState(selectedWard).excludedKeys.clear()
-        setSimHint('Restored removed planned interventions.','ok')
-        renderWardLeaflet(selectedWard,false,false)
+        setSimHint('Removed placements are eligible again. Reranked with current controls.','ok')
+        renderWardLeaflet(selectedWard,false,true)
       })
     }
     for(const el of [wardTreesCountEl,wardCorridorsCountEl,wardRoofsCountEl,wardFocusSel,wardEnforceCap]){
@@ -1618,23 +1826,28 @@ const bengaluruCity=(()=>{
     }
     for(const el of [wardBudgetInput,wardStrategySel]){
       if(el)el.addEventListener('input',()=>{
-        getWardState(selectedWard).planMode='budget'
+        if(el===wardStrategySel)getWardState(selectedWard).planMode='budget'
+        setTool('inspect',false)
         renderWardLeaflet(selectedWard,false,true)
       })
     }
     for(const el of [wardTreeRateEl,wardPathRateEl,wardRoofRateEl,wardPavementRateEl]){
       if(el)el.addEventListener('input',()=>{
         const st=getWardState(selectedWard)
-        renderWardLeaflet(selectedWard,false,st.planMode==='budget'||(wardEnforceCap?.checked??false))
+        setTool('inspect',false)
+        renderWardLeaflet(selectedWard,false,true)
       })
     }
+    wardMatched.addEventListener('change',()=>renderWardLeaflet(selectedWard,false,true))
+    wardFlux?.addEventListener('change',()=>renderWardLeaflet(selectedWard,false,false))
     if(wardResearchScale)wardResearchScale.addEventListener('input',()=>renderWardLeaflet(selectedWard,false,false))
     if(wardGrownCb)wardGrownCb.addEventListener('change',()=>renderWardLeaflet(selectedWard,false,!(wardLockPlanCb?.checked??true)))
     if(wardLockPlanCb)wardLockPlanCb.addEventListener('change',()=>renderWardLeaflet(selectedWard,false,!(wardLockPlanCb?.checked??true)))
     if(wardToDayBtn&&wardHeatModeSel){
       wardToDayBtn.addEventListener('click',()=>{
         wardHeatModeSel.value='day'
-        setSimHint('Switched to Afternoon Peak — calibrated daytime cooling ΔT shown.','ok')
+        setTool('inspect',false)
+        setSimHint('Daytime sensitivity · illustrative assumptions only.')
         renderWardLeaflet(selectedWard,false,false)
       })
     }
@@ -1648,17 +1861,19 @@ const bengaluruCity=(()=>{
         if(beforePane)beforePane.map.fitBounds(currentFitBounds,{padding:[12,12],maxZoom:16,animate:false})
         if(afterPane)afterPane.map.fitBounds(currentFitBounds,{padding:[12,12],maxZoom:16,animate:false})
         syncing=false
+        refreshGeometry()
       })
     }
     if(wardHeatModeSel){
       wardHeatModeSel.addEventListener('change',()=>{
+        setTool('inspect',false)
         const lock=wardLockPlanCb?wardLockPlanCb.checked:true
         renderWardLeaflet(selectedWard,false,!lock)
       })
     }
     [wardHeatStyleSel,wardNightContrast,wardShowHeatCb,wardShowBuildingsCb,wardShowRoadsCb,wardShowTreesCb,wardShowTilesCb].forEach(el=>el&&el.addEventListener('change',()=>renderWardLeaflet(selectedWard,false,false)));
-    [layerSel,censusSel,tierSel,sortSel,pilotCb,bordersCb].forEach(el=>el&&el.addEventListener('change',()=>renderAll(false)));
-    if(searchEl)searchEl.addEventListener('input',()=>renderAll(false));
+    ;[layerSel,censusSel,pilotCb,bordersCb].forEach(el=>el&&el.addEventListener('change',()=>renderAll(false)))
+    for(const el of [tierSel,sortSel,searchEl])el?.addEventListener(el===searchEl?'input':'change',()=>{page=0;renderRows()})
     renderAll(true);
     let bengaluruShownOnce=Boolean(beforePane&&beforePane.map.getSize().x>0);
     window.addEventListener('shade:tabchange',e=>{

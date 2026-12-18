@@ -21,3 +21,20 @@ The bundled JS extract works offline. To regenerate from the local research arch
 1. Run `python -B thermal_check.py` in SHADE. Validate pixel counts and temperatures against the 18 independently reviewed 200 m windows.
 2. Run `python -B thermal_prepare.py` to regenerate thermal-data.js.
 3. Run `node --test thermal.test.cjs` to verify the offline reader, coverage and land-cover fractions.
+
+## R1 · Reading the city atlas
+
+The pilot afternoon sample starts at 17:37 IST on 13 March 2025 and 16:00 IST on 17 March 2025. These are snapshots. Seven separate night observations allow a count of above-reference readings, not a measured cooling rate.
+
+The independent city atlas uses **eight daytime and eight night passes** across March–April 2025 and March–April 2026. The orbit list and IST start times are in `city-data.js` under `passes`. Native pixels retain a bitmask of valid observation dates for each phase and a count of actual warmer-than-city night observations. Anomaly means the average of each available observation minus the city mean on that pass. Temperature means the mean of the corresponding actual readings. Across all eight passes, city means average 35.77°C by day and 24.04°C at night. For partial samples, adding those all-pass references to the anomaly will not recover observed temperature.
+
+- Original ward polygons are projected into UTM 43N. Ownership uses strict interior containment of each 70 m pixel centre. Exact boundary-only points are unassigned. Polygon overlaps go to the lowest ward number. Reversing traversal must produce the same mask. The 145,243 assigned centres include 418 in W44. A cubic inverse maps native centres and corners to latitude/longitude. The build rejects residuals above 0.05 m on an independent calibration grid. This checks transformation consistency, not satellite geolocation accuracy.
+- The native grid admits at least one valid pass. Only 56,132 centres have all eight daytime observations and 89,757 have all eight at night. Compare dates and counts before ranking unlike samples. The ~274 m overview averages the valid native anomalies per pass inside each bin, then gives each available pass equal weight. A bin can straddle ward lines. Its ward label is assigned by bin centre.
+- Ward summaries accept each pass with at least 50% valid ward centres. The retained range is 5–8 day and 7–8 night passes. Warm-night counts use the matched city mean, without interpolating missing nights. Both native temperatures and anomalies are stored to 0.01°C. Display precision does not imply that level of accuracy.
+- City land-cover statistics use ESA WorldCover class 50 and class 10. Native cell percentages use direct pixel-centre assignment. Ward percentages use a 20 m ward mask. The 2011 Census density label describes the ward as a whole.
+
+## R2–R3 · Screening scores
+
+These ordinal screens are not probabilities. Historical ward scoring allocates up to 25 night and 20 day points using each anomaly shifted by +0.5°C and divided by 2.6°C, bounded to 0–1. Built-up fraction contributes up to 18 points. A tree-cover shortfall below 30% contributes up to 12. Density between the 5th and 95th percentiles contributes up to 15. The observed range of child share contributes up to 10. A total ≥65 is high and ≥45 is moderate. The city ward planner uses ward risk as geographic context.
+
+The seven-ward pilot instead uses 25 points for repeated above-reference nights, up to 20 combined for positive night and day anomalies and the same 18/12 environmental split. Its 15/10 demographic components normalize to the range of the seven wards. Incomplete pilot evidence leaves risk unknown. These scores have different comparison groups. Do not compare their numeric values directly or infer household risk. See [notices and build instructions](NOTICES.md).

@@ -1,7 +1,8 @@
 // Pure 2D cooling intervention, clash-checking & budget simulator for any sharded BBMP ward bundle (w001..w198).
 // Reuses Yeshwanthpur's exact working engine (shade.js, cooling.js, budget.js) with 70 m native ECOSTRESS cells (4,900 m²).
 const wardSimulator=(()=>{
-  const geo=typeof module==='undefined'?{conflict,clashes,polygonContains,distanceTo,clearIntervals,alignToSun,alignManualCorridor,pavementCells,shade}:require('./shade.js')
+  const geo=typeof module==='undefined'?{conflict,segmentEvidence,clashes,polygonContains,distanceTo,clearIntervals,alignToSun,alignManualCorridor,pavementCells,shade}:require('./shade.js')
+  const geometry=typeof module==='undefined'?{footprintCenter,spatialBins}:require('./geometry.js')
   const coolMod=typeof module==='undefined'?{RESEARCH_COOLING,simulateInterventions,itemContribution,summarizeCooling}:require('./cooling.js')
   const budgetMod=typeof module==='undefined'?{recommend,planByCounts,quote,quantity,exposureTier,explain}:require('./budget.js')
 
@@ -45,12 +46,12 @@ const wardSimulator=(()=>{
         cx+=x;cy+=y
       }
       const n=b.c.length||1
-      const cPt=[cx/n,cy/n]
+      const cPt=geometry.footprintCenter(b.c,b.holes)||[cx/n,cy/n]
       return {
-        id:`B${wardGeom.ward}_${i}`,
+        holes:b.holes||[],id:b.id||`B${wardGeom.ward}_${i}`,
         type:b.t||'building',
         coords:b.c,
-        area:b.a,
+        area:b.a,height:b.h>0?b.h:b.f>0?b.f*3:null,
         cx:cPt[0],cy:cPt[1],
         center:cPt,
         minX,minY,maxX,maxY,
@@ -69,7 +70,7 @@ const wardSimulator=(()=>{
       }
       const cls=r.k||'road'
       return {
-        id:`R${wardGeom.ward}_${i}`,
+        id:r.id||`R${wardGeom.ward}_${i}`,
         cls,
         coords:r.c,
         pts:r.c,
@@ -80,100 +81,82 @@ const wardSimulator=(()=>{
       }
     })
 
-    // Ensure cooler green wards still have ward-relative positive delta for Yeshwanthpur's recommend()/planByCounts() filters
-    const validDay=pixels.map(p=>p.dayAnom).filter(Number.isFinite).sort((a,b)=>a-b)
-    const validNight=pixels.map(p=>p.nightAnom).filter(Number.isFinite).sort((a,b)=>a-b)
-    const dayPos=validDay.filter(v=>v>0).length
-    const nightPos=validNight.filter(v=>v>0).length
-    const dayFloor=validDay.length?validDay[Math.floor(validDay.length*0.4)]:0
-    const nightFloor=validNight.length?validNight[Math.floor(validNight.length*0.4)]:0
-    const needDayShift=dayPos<Math.min(6,Math.ceil(validDay.length*0.25))
-    const needNightShift=nightPos<Math.min(6,Math.ceil(validNight.length*0.25))
-
-    const wardDensity=wardMeta?.density??0
-    const wardBaseRisk=wardMeta?.riskScore??50
-    const wardName=wardMeta?.name??`Ward ${wardGeom.ward}`
-
+    const wardDensity=wardMeta?.density??null
+    const wardName=wardMeta?.name??('Ward '+wardGeom.ward)
     const cellMap=new Map()
     let highRiskCount=0
     const cells=pixels.map(p=>{
-      const x=(p.lon-lon0)*sx
-      const y=(lat0-p.lat)*sy
-      const dayPlanDelta=p.dayAnom===null?null:(needDayShift?Math.round((p.dayAnom-dayFloor+0.08)*100)/100:p.dayAnom)
-      const nightPlanDelta=p.nightAnom===null?null:(needNightShift?Math.round((p.nightAnom-nightFloor+0.08)*100)/100:p.nightAnom)
-      const dA=p.dayAnom??0,nA=p.nightAnom??0
-      const env=(p.built!=null?(p.built/100)*18:10)+(p.tree!=null?(1-Math.min(p.tree,30)/30)*12:8)
-      const th=clamp(((Math.max(0,nA+0.6)/1.6)*14+(Math.max(0,dA+0.5)/2.2)*12),0,26)+(wardBaseRisk*0.3)
-      const popPts=clamp(wardDensity/45000*20,0,20)
-      const riskScore=(p.dayTemp!==null||p.nightTemp!==null)?Math.round(clamp(th+env+popPts,15,98)):null
-      const riskTier=riskScore===null?null:(riskScore>=65?'High':riskScore>=45?'Moderate':'Low')
+      const [x,y]=toMeters(p.lat,p.lon)
+      const polygon=p.corners?.map(([lat,lon])=>toMeters(lat,lon))||[[x-35,y-35],[x+35,y-35],[x+35,y+35],[x-35,y+35]]
+      const support=Math.abs(polygon.reduce((n,[u,v],i)=>{const [a,b]=polygon[(i+1)%polygon.length];return n+u*b-v*a},0))/2
+      const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1])
+      const supported=[p.dayTemp,p.nightTemp,p.dayAnom,p.nightAnom,p.tree,p.built].every(Number.isFinite)
+      const riskScore=supported ? wardMeta?.riskScore??null : null
+      const riskTier=supported ? wardMeta?.riskTier??null : null
       if(riskTier==='High')highRiskCount++
-      const obj={
-        ...p,x,y,ward:wardGeom.ward,wardName,density:wardDensity,
-        dayPlanDelta,nightPlanDelta,riskScore,riskTier,
-        warmNights:p.nightAnom!==null?clamp(Math.round((p.nightAnom+1.2)*2.6),0,7):null,
-      }
+      const obj={...p,x,y,polygon,support,minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys),
+        ward:wardGeom.ward,wardName,density:wardDensity,dayPlanDelta:p.dayAnom,nightPlanDelta:p.nightAnom,riskScore,riskTier,
+        warmNights:p.warmNights??null}
       cellMap.set(p.id,obj)
       return obj
     })
-
+    const nearbyCells=geometry.spatialBins(cells)
+    const nearbyBuildings=geometry.spatialBins(bList)
+    const nearbyRoadObjs=geometry.spatialBins(rList)
+    const boundary=wardGeom.boundary||[]
+    function inside(point){
+      if(!boundary.length)return !!nearestCell(...point)
+      return boundary.some(([outer,...holes])=>geo.polygonContains(point,outer)&&!holes.some(h=>geo.polygonContains(point,h)))
+    }
+    const edges=boundary.flat().flatMap(ring=>ring.slice(1).map((q,i)=>{
+      const p=ring[i]
+      return {pts:[p,q],width:0,minX:Math.min(p[0],q[0]),maxX:Math.max(p[0],q[0]),minY:Math.min(p[1],q[1]),maxY:Math.max(p[1],q[1])}
+    }))
+    const nearEdges=geometry.spatialBins(edges)
+    function containsStrip(a,b,radius){
+      if(![...a,...b].every(Number.isFinite)||!inside(a)||!inside(b))return false
+      return !geo.conflict({a,b,clearance:radius},[],nearEdges((a[0]+b[0])/2,(a[1]+b[1])/2,segLen(a,b)/2+radius))
+    }
+    function validRoof(b){
+      if(!inside(b.center)||!geo.polygonContains(b.center,b.coords))return false
+      const neighbors=nearEdges((b.minX+b.maxX)/2,(b.minY+b.maxY)/2,Math.max(b.maxX-b.minX,b.maxY-b.minY)/2)
+      if(!neighbors.length)return true
+      if(neighbors.some(e=>geo.polygonContains(e.pts[0],b.coords)))return false
+      return b.coords.every((p,i)=>!i||!geo.conflict({a:b.coords[i-1],b:p,clearance:0},[],neighbors))
+    }
+    function nearestCell(x,y){
+      return nearbyCells(x,y).find(c=>geo.polygonContains([x,y],c.polygon))||null
+    }
+    function observed(c,phase){
+      const isNight=phase==='NIGHT'
+      const temp=isNight?c.nightTemp:c.dayTemp,delta=isNight?c.nightAnom:c.dayAnom
+      return {...c,temp,delta,realDelta:delta,dayDelta:c.dayAnom,nightDelta:c.nightAnom,trees:c.tree,warmNightsAll:c.warmNights}
+    }
+    function lookup(x,y,phase='DAY'){
+      const c=nearestCell(x,y)
+      return c?observed(c,phase):null
+    }
+    function roofCells(b,phase){
+      const x=(b.maxX+b.minX)/2,y=(b.maxY+b.minY)/2
+      return nearbyCells(x,y,Math.max(b.maxX-x,b.maxY-y)).map(c=>observed(c,phase))
+    }
     function toLatLon([x,y]){return [lat0-y/sy,lon0+x/sx]}
     function toMeters(lat,lon){return [(lon-lon0)*sx,(lat0-lat)*sy]}
-
-    function nearestCell(x,y){
-      let best=null,bestD=Infinity
-      for(const c of cells){
-        const d=(c.x-x)*(c.x-x)+(c.y-y)*(c.y-y)
-        if(d<bestD){bestD=d;best=c}
-      }
-      return best&&bestD<=75*75?best:null
-    }
-
-    function lookup(x,y,phase='DAY',usePlanDelta=false){
-      const c=nearestCell(x,y)
-      if(!c)return null
-      const isNight=phase==='NIGHT'
-      const temp=isNight?c.nightTemp:c.dayTemp
-      const realDelta=isNight?c.nightAnom:c.dayAnom
-      const delta=usePlanDelta?(isNight?c.nightPlanDelta:c.dayPlanDelta):realDelta
-      return {
-        id:c.id,x:c.x,y:c.y,lat:c.lat,lon:c.lon,ward:c.ward,wardName:c.wardName,
-        temp,delta,realDelta,dayDelta:c.dayAnom,nightDelta:c.nightAnom,
-        built:c.built,trees:c.tree,density:c.density,warmNights:c.warmNights,
-        warmNightsAll:c.warmNights,riskScore:c.riskScore,riskTier:c.riskTier,
-      }
-    }
-
-    function nearbyBuildings(x,y,pad=60){
-      const out=[]
-      for(const b of bList){
-        if(x+pad>=b.minX&&x-pad<=b.maxX&&y+pad>=b.minY&&y-pad<=b.maxY)out.push(b)
-      }
-      return out
-    }
-
-    function nearbyRoadObjs(x,y,pad=60){
-      const out=[]
-      for(const r of rList){
-        if(x+pad>=r.minX&&x-pad<=r.maxX&&y+pad>=r.minY&&y-pad<=r.maxY)out.push(r)
-      }
-      return out
-    }
 
     function nearbyRoads(x,y,pad=60){
       return nearbyRoadObjs(x,y,pad).map(r=>({id:r.id,pts:r.pts,width:r.width,walk:r.walk}))
     }
 
     function buildingAt(x,y){
-      for(const b of bList){
-        if(x>=b.minX&&x<=b.maxX&&y>=b.minY&&y<=b.maxY&&geo.polygonContains([x,y],b.coords))return b
+      for(const b of nearbyBuildings(x,y)){
+        if(x>=b.minX&&x<=b.maxX&&y>=b.minY&&y<=b.maxY&&geo.polygonContains([x,y],b.coords)&&!b.holes.some(h=>geo.polygonContains([x,y],h)))return b
       }
       return null
     }
 
     function nearestRoadSegment(x,y,walkOnly=false,maxDist=90){
       let best=null,bestD=maxDist*maxDist
-      for(const r of rList){
+      for(const r of nearbyRoadObjs(x,y,maxDist)){
         if(walkOnly&&!r.walk)continue
         if(x+maxDist<r.minX||x-maxDist>r.maxX||y+maxDist<r.minY||y-maxDist>r.maxY)continue
         for(let k=1;k<r.coords.length;k++){
@@ -193,20 +176,29 @@ const wardSimulator=(()=>{
     const idx={
       ward:wardGeom.ward,wardName,lat0,lon0,sx,sy,highRiskCount,
       buildings:bList,roads:rList,cells,cellMap,poolCache,
-      toLatLon,toMeters,nearestCell,lookup,nearbyBuildings,nearbyRoads,nearbyRoadObjs,buildingAt,nearestRoadSegment,
+      inside,containsStrip,validRoof,roofCells,toLatLon,toMeters,nearestCell,lookup,nearbyBuildings,nearbyRoads,nearbyRoadObjs,buildingAt,nearestRoadSegment,
     }
     return idx
   }
 
   // Generate Yeshwanthpur-compatible candidate sites (walkways corridors, roadside trees, cool roofs) near hot/high-risk zones
-  function buildWardPool(idx,grown=false){
-    if(idx.poolCache.has(grown))return idx.poolCache.get(grown)
+  function buildWardPool(idx,grown=false,phase='DAY'){
+    const key=grown+'-'+phase
+    if(idx.poolCache.has(key)){
+      const hit=idx.poolCache.get(key)
+      idx.poolStats=hit.stats
+      return hit
+    }
     const options=[]
-    const hotCells=idx.cells
-      .filter(c=>c.dayPlanDelta!==null||c.nightPlanDelta!==null)
-      .slice()
-      .sort((a,b)=>((b.riskScore||0)+Math.max(b.dayPlanDelta||0,b.nightPlanDelta||0)*12)-((a.riskScore||0)+Math.max(a.dayPlanDelta||0,a.nightPlanDelta||0)*12))
-    const sampleCells=hotCells.slice(0,Math.min(72,hotCells.length))
+    const delta=c=>phase==='NIGHT'?c.nightAnom:c.dayAnom
+    const hotCells=idx.cells.filter(c=>Number.isFinite(delta(c))&&delta(c)>0).sort((a,b)=>delta(b)-delta(a))
+    // Reserve part of the sample for spatial coverage outside the hottest cluster.
+    const sampleCells=hotCells.slice(0,96)
+    if(hotCells.length>96){
+      const rest=hotCells.slice(96).sort((a,b)=>a.y-b.y||a.x-b.x)
+      const step=Math.max(1,rest.length/48)
+      for(let i=0;i<rest.length;i+=step)sampleCells.push(rest[Math.floor(i)])
+    }
     const seenSeg=new Set()
     const seenRoof=new Set()
 
@@ -243,11 +235,11 @@ const wardSimulator=(()=>{
             for(const key of geo.shade([site],grown,true).cells){
               if(geo.distanceTo(key.split(',').map(Number),...site.walk)<=1.5)walkShade+=0.25
             }
-            if(day&&day.temp!==null){
+            if(day&&(day.temp!==null||night?.temp!=null)){
               options.push({
                 ...site,route:r.id,segment:[ca,cb],distance:geo.distanceTo(mid,ca,cb),
                 mid,day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-                walkShade,futureShade:walkShade,riskScore:day.riskScore??0,riskTier:day.riskTier,density:day.density??0,
+                walkShade,futureShade:walkShade,riskScore:day.riskScore??null,riskTier:day.riskTier,density:day.density??null,
               })
             }
           }
@@ -273,7 +265,7 @@ const wardSimulator=(()=>{
 
           const ux=dx/length,uy=dy/length
           // Off-street clear walkway setback strips beside residential/local streets (strictly clear of both street carriageway & buildings)
-          if(length>=8){
+          if(length>=8&&!r.walk){
             const [ca0,cb0]=clipCorridor(p,q,10)
             const offDist=r.width/2+2.6
             for(const side of [-1,1]){
@@ -288,11 +280,12 @@ const wardSimulator=(()=>{
                 for(const key of geo.shade([site],grown,true).cells){
                   if(geo.distanceTo(key.split(',').map(Number),...site.walk)<=1.5)walkShade+=0.25
                 }
-                if(day&&day.temp!==null&&walkShade>0){
+                if(day&&(day.temp!==null||night?.temp!=null)&&walkShade>0){
+                  walkShade=0 // Inferred verge, not a measured walking path.
                   options.push({
                     ...site,route:r.id,segment:[sa,sb],distance:geo.distanceTo(mid,sa,sb),
                     mid,day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-                    walkShade,futureShade:walkShade,riskScore:day.riskScore??0,riskTier:day.riskTier,density:day.density??0,
+                    walkShade,futureShade:walkShade,riskScore:day.riskScore??null,riskTier:day.riskTier,density:day.density??null,
                   })
                   break
                 }
@@ -307,10 +300,10 @@ const wardSimulator=(()=>{
             if(!geo.conflict(treeSite,localBlocks,localRoads)){
               const day=idx.lookup(tx,ty,'DAY',true)
               const night=idx.lookup(tx,ty,'NIGHT',true)
-              if(day&&day.temp!==null){
+              if(day&&(day.temp!==null||night?.temp!=null)){
                 options.push({
                   ...treeSite,mid:[tx,ty],day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-                  walkShade:0,futureShade:0,riskScore:day.riskScore??0,riskTier:day.riskTier,density:day.density??0,
+                  walkShade:0,futureShade:0,riskScore:day.riskScore??null,riskTier:day.riskTier,density:day.density??null,
                 })
                 break
               }
@@ -328,23 +321,39 @@ const wardSimulator=(()=>{
         if(!seg)continue
         const day=idx.lookup(a[0],a[1],'DAY',true)
         const night=idx.lookup(a[0],a[1],'NIGHT',true)
-        if(!day||day.temp===null)continue
+        if(!day||(day.temp===null&&night?.temp==null))continue
         options.push({
           roof:b,a,route:seg.road.id,distance:seg.dist,mid:a,
           day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-          walkShade:0,futureShade:0,riskScore:day.riskScore??0,riskTier:day.riskTier,density:day.density??0,
+          walkShade:0,futureShade:0,riskScore:day.riskScore??null,riskTier:day.riskTier,density:day.density??null,
         })
       }
     }
 
-    idx.poolCache.set(grown,options)
-    return options
+    const residential=new Set(idx.roads.filter(r=>r.residential).map(r=>r.id))
+    const pool=options.filter(site=>{
+      site.residential=residential.has(site.route)
+      const d=phase==='NIGHT'?site.nightDelta:site.day?.delta
+      if(!Number.isFinite(d)||d<=0)return false
+      if(site.roof)return idx.validRoof(site.roof)
+      const [x,y]=site.mid,pad=site.b?segLen(site.a,site.b)/2+15:15
+      const blocks=idx.nearbyBuildings(x,y,pad),roads=idx.nearbyRoadObjs(x,y,pad)
+      if(!idx.containsStrip(site.a,site.b||site.a,site.b?1.5:3)||geo.conflict(site,blocks,roads))return false
+      if(site.b){
+        if(!idx.containsStrip(...site.walk,1.5)||geo.conflict({a:site.walk[0],b:site.walk[1]},blocks,roads))return false
+        site.surface=roads.find(r=>r.id===site.route)?.walk?'mapped path':'inferred verge'
+      }
+      return true
+    })
+    idx.poolStats=pool.stats={eligibleCells:hotCells.length,sampledCells:sampleCells.length,considered:options.length,rejected:options.length-pool.length,retained:pool.length}
+    idx.poolCache.set(key,pool)
+    return pool
   }
 
   // Exact Yeshwanthpur placement check: rejects buildings (<3 m) AND mapped streets (road width/2 + 0.5 m) with zero street snapping
   function tryPlaceTree(idx,x,y,existing=[]){
     const cell=idx.nearestCell(x,y)
-    if(!cell)return {ok:false,reason:'Stay inside the mapped ward area.'}
+    if(!cell||!idx.containsStrip([x,y],[x,y],3))return {ok:false,reason:'Stay inside the mapped ward area.'}
     const blds=idx.nearbyBuildings(x,y,25)
     const rds=idx.nearbyRoads(x,y,25)
     const day=idx.lookup(x,y,'DAY',false)
@@ -352,7 +361,7 @@ const wardSimulator=(()=>{
     const item={
       id:`T_${Math.round(x)}_${Math.round(y)}`,kind:'tree',a:[x,y],mid:[x,y],
       day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-      riskScore:day?.riskScore??0,riskTier:day?.riskTier??null,density:day?.density??0,
+      riskScore:day?.riskScore??null,riskTier:day?.riskTier??null,density:day?.density??null,
       manual:true,note:'Street/plot tree canopy',
     }
     const issue=geo.conflict(item,blds,rds)
@@ -363,6 +372,7 @@ const wardSimulator=(()=>{
 
   // Exact Yeshwanthpur 2-click corridor & cool pavement placement: blocks buildings and all non-footpath car streets
   function tryPlaceSegment(idx,a,b,existing=[],isPavement=false){
+    if(!idx.containsStrip(a,b,isPavement?2.5:1.5))return {ok:false,reason:'Keep the entire strip inside this ward.'}
     const len=segLen(a,b)
     if(len<3||len>150)return {ok:false,reason:'Choose an endpoint 3–150 m from the start point (or click Undo).'}
     const minX=Math.min(a[0],b[0])-35,maxX=Math.max(a[0],b[0])+35
@@ -372,15 +382,17 @@ const wardSimulator=(()=>{
     const blds=idx.nearbyBuildings(midX,midY,pad)
     const rds=idx.nearbyRoads(midX,midY,pad)
 
+    const mapped=geo.segmentEvidence(a,b,rds,isPavement)
+    if(!mapped)return {ok:false,reason:isPavement?'Follow a mapped road surface.':'Follow a mapped pedestrian path or a clear verge beside a street.'}
     let item
     if(isPavement){
-      if(geo.conflict({a,b},blds,[]))return {ok:false,reason:'Cool pavement cannot overlap buildings. Retry endpoint or Undo.'}
+      if(geo.conflict({a,b,pavement:true},blds,[]))return {ok:false,reason:'Cool pavement cannot overlap buildings. Retry endpoint or Undo.'}
       const day=idx.lookup(midX,midY,'DAY',false)
       const night=idx.lookup(midX,midY,'NIGHT',false)
       item={
         id:`PV_${Math.round(midX)}_${Math.round(midY)}`,kind:'pavement',a,b,mid:[midX,midY],pavement:true,
         day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-        riskScore:day?.riskScore??0,riskTier:day?.riskTier??null,density:day?.density??0,manual:true,
+        riskScore:day?.riskScore??null,riskTier:day?.riskTier??null,density:day?.density??null,manual:true,
       }
     }else{
       const site=geo.alignManualCorridor(a,b,blds,rds)
@@ -391,8 +403,16 @@ const wardSimulator=(()=>{
       item={
         ...site,id:`C_${Math.round(smX)}_${Math.round(smY)}`,kind:'corridor',mid:[smX,smY],
         day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-        riskScore:day?.riskScore??0,riskTier:day?.riskTier??null,density:day?.density??0,manual:true,
+        riskScore:day?.riskScore??null,riskTier:day?.riskTier??null,density:day?.density??null,manual:true,
       }
+    }
+    if(!idx.containsStrip(item.a,item.b,isPavement?2.5:1.5))return {ok:false,reason:'Offset crosses ward boundary.'}
+    if(!item.day||!item.night)return {ok:false,reason:'No containing thermal cell.'}
+    item.route=mapped.id
+    item.surface=isPavement?'road':mapped.walk?'mapped path':'inferred verge'
+    if(!isPavement){
+      item.walkMetres=mapped.walk?geo.shade([item],false,true).shadedLength:null
+      if(item.walkMetres===0)return {ok:false,reason:'The cover misses this walking line.'}
     }
     if(existing.some(other=>geo.clashes(item,other)))return {ok:false,reason:'Overlaps an existing placement. Choose a clear stretch.'}
     return {ok:true,item}
@@ -424,7 +444,7 @@ const wardSimulator=(()=>{
   // Exact Yeshwanthpur cool roof check: must click directly inside a building polygon (no street snap)
   function tryPlaceRoof(idx,x,y,existing=[]){
     const b=idx.buildingAt(x,y)
-    if(!b)return {ok:false,reason:'Click directly inside a building footprint to add a cool roof.'}
+    if(!b||!idx.validRoof(b))return {ok:false,reason:'Click directly inside a building footprint to add a cool roof.'}
     if(existing.some(it=>it.roof&&it.roof.id===b.id))return {ok:false,reason:'This building already has a cool roof in the scenario.'}
     const day=idx.lookup(b.cx,b.cy,'DAY',false)
     const night=idx.lookup(b.cx,b.cy,'NIGHT',false)
@@ -433,17 +453,17 @@ const wardSimulator=(()=>{
       item:{
         id:`RF_${b.id}`,kind:'roof',a:b.center,mid:b.center,roof:b,
         day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,
-        riskScore:day?.riskScore??0,riskTier:day?.riskTier??null,density:day?.density??0,
+        riskScore:day?.riskScore??null,riskTier:day?.riskTier??null,density:day?.density??null,
         manual:true,note:`Cool roof (${b.type})`,
       },
     }
   }
 
   function recommendForWard(idx,{budget=100000,rates=DEFAULT_RATES,phase='day',strategy='mixed',grown=false}={}){
-    const cap=Math.trunc(Number(budget)||0)
+    const cap=Number.isSafeInteger(budget)&&budget>=0?budget:0
     const normRates=normalizeRates(rates)
-    const pool=buildWardPool(idx,grown)
     const ph=phase==='night'||phase==='NIGHT'?'NIGHT':'DAY'
+    const pool=buildWardPool(idx,grown,ph)
     const res=budgetMod.recommend(pool,normRates,cap,strategy,grown,ph)
     return {items:res.chosen,gains:res.gains,spent:res.spent,remaining:Math.max(0,cap-res.spent)}
   }
@@ -451,8 +471,9 @@ const wardSimulator=(()=>{
   function planCountsForWard(idx,{trees=1,corridors=1,roofs=1,focus='risk',grown=false,phase='day',maxBudget=null,rates=DEFAULT_RATES}={}){
     const normRates=normalizeRates(rates)
     const validRates=Object.values(normRates).some(v=>Number.isFinite(v)&&v>0)
-    const pool=buildWardPool(idx,grown)
+    if(maxBudget!==null&&(!validRates||!Number.isSafeInteger(maxBudget)||maxBudget<0))return {items:[],gains:[],counts:{tree:0,path:0,roof:0},spent:0}
     const ph=phase==='night'||phase==='NIGHT'?'NIGHT':'DAY'
+    const pool=buildWardPool(idx,grown,ph)
     const res=budgetMod.planByCounts(pool,{
       trees,corridors,roofs,focus,grown,phase:ph,
       maxBudget:Number.isSafeInteger(maxBudget)&&maxBudget>=0&&validRates?maxBudget:null,
@@ -461,11 +482,12 @@ const wardSimulator=(()=>{
     return {items:res.chosen,gains:res.gains,counts:res.counts,spent:res.spent}
   }
 
-  function simulateWard(idx,items=[],{day=true,grown=false,scale=1,nightContrast=0,rates=DEFAULT_RATES}={}){
+  function simulateWard(idx,items=[],{day=true,grown=false,scale=1,nightContrast=0,irradiance=854,gain=.3,rates=DEFAULT_RATES}={}){
     const normRates=normalizeRates(rates)
     const phase=day?'DAY':'NIGHT'
     const sim=coolMod.simulateInterventions({
-      items,grown,day,scale,nightContrast,irradiance:854,gain:0.3,cellArea:CELL_AREA,
+      items,grown,day,scale,nightContrast,irradiance,gain,cellArea:CELL_AREA,
+      roofCells:b=>idx.roofCells(b,phase),buildingAt:idx.buildingAt,roads:idx.roads,
       lookup:(x,y)=>idx.lookup(x,y,phase,false),
     })
     const kpi=coolMod.summarizeCooling(sim)
@@ -481,9 +503,10 @@ const wardSimulator=(()=>{
     const peakDrop=(day||nightWhatIf)?Math.round(kpi.peakDrop*1000)/1000:null
 
     return {
-      day,nightWhatIf,cost,allPriced,
+      day,nightWhatIf,cost,allPriced,contributions:sim.contributions,excludedGroundArea:sim.excludedGroundArea,excludedRoofArea:sim.excludedRoofArea,simulatedRoofArea:kpi.totalRoofArea,
       trees,corridors,roofs,pavements,
       shadeArea:Math.round(sim.footprintArea*10)/10,
+      unknownWalk:items.some(i=>i.surface==='inferred verge'),
       walkMetres:Math.round(sim.footprintWalkMetres*10)/10,
       pavementArea:Math.round((sim.footprintPavementArea||0)*10)/10,
       roofArea:Math.round(roofArea),

@@ -5,10 +5,7 @@ const districtMap=(()=>{
   const blocks=[],roads=[],parks=[],markets=[]
   for(const w of ways){
     if(w.tags.building){
-      const b=building(w)
-      const cx=w.coords.reduce((n,p)=>n+p[0],0)/w.coords.length
-      const cy=w.coords.reduce((n,p)=>n+p[1],0)/w.coords.length
-      blocks.push({...b,center:[cx,cy]})
+      blocks.push(building(w))
     }else if(w.tags.highway){
       roads.push(road(w,w.coords))
     }else if(w.tags.leisure){
@@ -23,7 +20,7 @@ const districtMap=(()=>{
     return cache.get(grown)
   }
 
-  let cx=-190,cy=90,zoom=.88,queued=false,drag=null,cursor=null
+  let cx=-190,cy=90,zoom=.88,queued=false,cursor=null
   let state={phase:'DAY',layer:'heat',repeated:false,grown:false,mode:'inspect',anchor:null,
     items:[],shadeItems:[],covers:[],pavements:[],changes:new Map(),selectedId:null,onSelect:null,onPlace:null}
 
@@ -231,34 +228,54 @@ const districtMap=(()=>{
       const factor=Math.exp(Math.max(-.4,Math.min(.4,-e.deltaY*.002)))
       setZoom(zoom*factor,canvas,pt)
     },{passive:false})
+    const contacts=new Map()
+    let drag=null
+    function local(e) {
+      const r=canvas.getBoundingClientRect()
+      return [e.clientX-r.left,e.clientY-r.top]
+    }
     canvas.onpointerdown=e=>{
+      if(e.button!==0)return
       canvas.setPointerCapture(e.pointerId)
-      drag={x:e.clientX,y:e.clientY,cx,cy,canvas}
+      contacts.set(e.pointerId,local(e))
+      drag=contacts.size===1?{p:local(e),cx,cy,tap:true}:null
     }
     canvas.onpointermove=e=>{
-      const rect=canvas.getBoundingClientRect()
-      const pt=[e.clientX-rect.left,e.clientY-rect.top]
-      if(!drag){
+      const pt=local(e)
+      if(!contacts.has(e.pointerId)){
         if(state.anchor||state.mode==='roof'){cursor=unproject(canvas,pt);schedule()}
         return
       }
-      if(drag.canvas!==canvas)return
-      const s=unit(canvas)
-      cx=Math.max(-950,Math.min(950,drag.cx-(e.clientX-drag.x)/s))
-      cy=Math.max(-750,Math.min(750,drag.cy-(e.clientY-drag.y)/s))
+      const old=contacts.size===2?pinchFrame([...contacts.values()]):null
+      contacts.set(e.pointerId,pt)
+      if(old){
+        const next=pinchFrame([...contacts.values()])
+        const world=unproject(canvas,old.point)
+        zoom=Math.max(.35,Math.min(5,zoom*next.distance/old.distance))
+        const after=unproject(canvas,next.point)
+        cx=Math.max(-950,Math.min(950,cx+world[0]-after[0]))
+        cy=Math.max(-750,Math.min(750,cy+world[1]-after[1]))
+      }else if(drag){
+        const dx=pt[0]-drag.p[0],dy=pt[1]-drag.p[1]
+        if(Math.hypot(dx,dy)>=5)drag.tap=false
+        if(drag.tap)return
+        cx=Math.max(-950,Math.min(950,drag.cx-dx/unit(canvas)))
+        cy=Math.max(-750,Math.min(750,drag.cy-dy/unit(canvas)))
+      }
       schedule()
     }
     canvas.onpointerleave=()=>{if(cursor){cursor=null;schedule()}}
-    canvas.onpointerup=e=>{
-      if(drag&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5){
-        const rect=canvas.getBoundingClientRect()
-        const world=unproject(canvas,[e.clientX-rect.left,e.clientY-rect.top])
-        if(state.mode!=='inspect'&&state.onPlace)state.onPlace(world)
-        else if(state.onSelect)state.onSelect(world)
+    canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+      if(!contacts.delete(e.pointerId))return
+      const pt=local(e)
+      const tap=e.type==='pointerup'&&drag?.tap&&Math.hypot(pt[0]-drag.p[0],pt[1]-drag.p[1])<5
+      drag=contacts.size===1?{p:[...contacts.values()][0],cx,cy,tap:false}:null
+      if(tap){
+        const world=unproject(canvas,pt)
+        if(state.mode!=='inspect')state.onPlace?.(world)
+        else state.onSelect?.(world)
       }
-      drag=null
     }
-    canvas.onpointercancel=()=>drag=null
     new ResizeObserver(schedule).observe(canvas)
   }
 
@@ -270,6 +287,7 @@ const districtMap=(()=>{
     pool,
     blocks,
     roads,
+    markets,
     buildingAt,
     focus(x,y,level=2.1){cx=x;cy=y;zoom=Math.max(zoom,level);schedule()},
     update(next){

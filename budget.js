@@ -15,16 +15,16 @@ function outranks(a,b){
   for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]>b[i]
   return false
 }
-const activeDelta=(site,phase)=>phase==='NIGHT'?(Number.isFinite(site.nightDelta)?site.nightDelta:site.day?.delta):site.day?.delta
-function recommend(sites,rates,cap,strategy,grown=false,phase='DAY'){
+const activeDelta=(site,phase)=>phase==='NIGHT'?site.nightDelta:site.day?.delta
+function recommend(sites,rates,cap,strategy,grown=false,phase='DAY',manual=[]){
   const geo=typeof module==='undefined'?{shade,clashes}:require('./shade.js')
   let spent=0
-  const chosen=[],used=new Set(),gains=[]
+  const chosen=[],used=geo.shade(manual.filter(s=>!s.roof&&!s.pavement),grown,true).cells,gains=[]
   const equity=strategy==='equity'
   if(!Number.isSafeInteger(cap)||cap<0)return {chosen,spent,gains}
   let pending=sites.filter(s=>{
     const d=activeDelta(s,phase)
-    return Number.isFinite(d)&&d>0&&exposureTier(s)>0&&quote(s,rates)!==null&&quote(s,rates)<=cap&&(!equity||s.priority)
+    return Number.isFinite(d)&&d>0&&exposureTier(s)>0&&quote(s,rates)!==null&&quote(s,rates)<=cap&&(!equity||s.priority||s.riskScore>=65)
   }).map(site=>({
     site,cost:quote(site,rates),cells:site.roof?[]:[...geo.shade([site],grown,true).cells]
   }))
@@ -44,10 +44,12 @@ function recommend(sites,rates,cap,strategy,grown=false,phase='DAY'){
         const d=activeDelta(site,phase)
         const hasRisk=Number.isFinite(site.riskScore)&&site.riskScore>0
         const riskBand=hasRisk?Math.floor((site.riskScore+Math.min(14,d*12))/5):0
-        const popBand=hasRisk&&Number.isFinite(site.density)?Math.round(site.density/5000):0
-        const rank=[riskBand,popBand,Math.floor(d/.25),exposureTier(site),
-          Number(site.warmNights>=4&&site.nightDelta>0),merit,-cost,
-          Number.isFinite(site.night)?site.night:-Infinity]
+        const signals=[Math.floor(d/.25),exposureTier(site),
+          Number(site.warmNights>=4&&site.nightDelta>0),Number.isFinite(site.night)?site.night:-Infinity]
+        const rank=strategy==='economy'||strategy==='maximum'
+          ?[merit,exposureTier(site),riskBand,...signals,-cost]
+          :equity?[Number(!!site.priority),site.riskScore||0,exposureTier(site),...signals,merit,-cost]
+          :[riskBand,...signals.slice(0,3),merit,-cost,signals[3]]
         if(merit>0&&(!best||outranks(rank,best.rank))){
           best=entry;best.rank=rank;best.gain=gain
         }
@@ -64,7 +66,7 @@ function recommend(sites,rates,cap,strategy,grown=false,phase='DAY'){
   }
   return {chosen,spent,gains}
 }
-if(typeof module!=='undefined')module.exports={recommend,quote}
+if(typeof module!=='undefined')module.exports={recommend,quote,kind,quantity}
 
 function road(w,pts){
   const type=w.tags.highway
@@ -105,11 +107,11 @@ function candidates(blocks,roads,markets=[],grown=false){
       if(length<6||length>150)continue
       const cell=map.at(...mid,'DAY')
       if(!cell||cell.riskScore===null||cell.riskScore<70)continue
-      streetAnchors.push({p,q,mid,len:length,id:r.id})
+      streetAnchors.push({p,q,mid,len:length,id:r.id,residential:true})
       for(const d of [-4,4,-4.5,4.5]){
         const site={a:[mid[0]-d*y/length,mid[1]+d*x/length],route:r.id,distance:Math.abs(d)}
         if(!check(site,blocks,roads)){
-          options.push({...site,streetSegment:[p,q]})
+          options.push({...site,streetSegment:[p,q],residential:true})
           break
         }
       }
@@ -135,7 +137,7 @@ function candidates(blocks,roads,markets=[],grown=false){
         }
       }
     }
-    if(market||nearest)options.push({roof:b,a,market,route:nearest?.id,distance:nearest?dist:null})
+    if(market||nearest)options.push({roof:b,a,market,route:nearest?.id,distance:nearest?dist:null,residential:!!nearest?.residential})
   }
   return options.map(site=>{
     const mid=site.b?site.a.map((v,i)=>(v+site.b[i])/2):site.a
@@ -158,19 +160,17 @@ function candidates(blocks,roads,markets=[],grown=false){
     return {...site,mid,day,night:night?.temp,nightDelta:night?.delta,warmNights:night?.warmNights,walkShade,futureShade:site.futureShade??0,riskScore:day?.riskScore??0,riskTier:day?.riskTier??null,density:day?.density??0}
   })
 }
-function planByCounts(sites,{trees=0,corridors=0,roofs=0,focus='risk',grown=false,phase='DAY',maxBudget=null,rates=null}={}){
+function planByCounts(sites,{trees=0,corridors=0,roofs=0,focus='risk',grown=false,phase='DAY',maxBudget=null,rates=null,manual=[]}={}){
   const geo=typeof module==='undefined'?{shade,clashes}:require('./shade.js')
   const limits={tree:trees,path:corridors,roof:roofs}
   const counts={tree:0,path:0,roof:0}
-  const chosen=[],used=new Set(),gains=[]
+  const chosen=[],used=geo.shade(manual.filter(s=>!s.roof&&!s.pavement),grown,true).cells,gains=[]
   let spent=0
   const capOn=Number.isSafeInteger(maxBudget)&&maxBudget>=0&&rates
-  const hasRealHot=sites.some(s=>{const d=activeDelta(s,phase);return Number.isFinite(d)&&d>0})
   let pending=sites.filter(s=>{
     if(exposureTier(s)<=0)return false
     const d=activeDelta(s,phase)
-    if(hasRealHot)return Number.isFinite(d)&&d>0
-    return Number.isFinite(s.day?.temp)||Number.isFinite(s.day?.delta)
+    return Number.isFinite(d)&&d>0
   }).map(site=>({
     site,type:kind(site),cost:rates?quote(site,rates):null,
     cells:site.roof?[]:[...geo.shade([site],grown,true).cells]
@@ -192,13 +192,12 @@ function planByCounts(sites,{trees=0,corridors=0,roofs=0,focus='risk',grown=fals
         const warm=Number(dSafe>0)
         const risk=site.riskScore??site.day?.riskScore??0
         const riskBand=Math.floor((risk+Math.min(14,Math.max(0,dSafe)*12))/5)
-        const popBand=risk>0&&Number.isFinite(site.density)?Math.round(site.density/5000):0
         const heat=Math.floor(dSafe/.25)
         const tier=exposureTier(site)
         const night=Number(site.warmNights>=4&&site.nightDelta>0)
-        const rank=focus==='walkways'?[warm,tier>=2?1:0,riskBand,popBand,site.walkShade||gain,night,gain]:
-          focus==='heat'?[warm,heat,riskBand,popBand,tier,night,gain]:
-          [warm,riskBand,popBand,heat,tier,night,gain]
+        const rank=focus==='walkways'?[warm,tier>=2?1:0,riskBand,site.walkShade||gain,night,gain]:
+          focus==='heat'?[warm,heat,riskBand,tier,night,gain]:
+          [warm,riskBand,heat,tier,night,gain]
         if(!best||outranks(rank,best.rank)){best=entry;best.rank=rank;best.gain=gain}
       }
       if(!best)continue
@@ -217,18 +216,18 @@ if(typeof module!=='undefined')Object.assign(module.exports,{road,candidates,pla
 function explain(site,gain,strategy,grown,phase='DAY'){
   const {day,warmNights,walkShade,futureShade,market,route,roof,b}=site
   const number=value=>value.toLocaleString('en-IN',{maximumFractionDigits:2})
-  const useNight=phase==='NIGHT'&&Number.isFinite(site.night)&&Number.isFinite(site.nightDelta)
+  const useNight=phase==='NIGHT'
   const tempVal=useNight?site.night:day.temp
   const deltaVal=useNight?site.nightDelta:day.delta
   const night=Number.isFinite(warmNights)?warmNights+'/7 nights above average':'night incomplete'
-  const heat=day.id+' · '+tempVal.toFixed(2)+'°C '+(useNight?'night':'afternoon')+' ('+(deltaVal>=0?'+':'')+deltaVal.toFixed(2)+'°C vs average), '+night+'.'
+  const heat=!Number.isFinite(tempVal)||!Number.isFinite(deltaVal)?'No reading in this view.':day.id+' · '+tempVal.toFixed(2)+'°C '+(useNight?'night':'afternoon')+' ('+(deltaVal>=0?'+':'')+deltaVal.toFixed(2)+'°C vs average), '+night+'.'
   const place=roof?(market?'Inside market area '+market+'.':number(site.distance)+' m from path/street '+route+'.'):
     b?'Footpath '+route+' · '+number(walkShade)+' m² walking-strip shade.':
     walkShade>0?'Path '+route+' · '+number(walkShade)+' m² immediate walkway shade.':
     futureShade>0?'Path '+route+' · reaches '+number(futureShade)+' m² walkway shade by year 5.':
     'Roadside tree along street '+route+'.'
-  const benefit=roof?'Blocks '+number(gain*854*.3)+' W peak sun':'Adds '+number(gain)+' m² ground shade'
-  const label={mixed:'Mixed plan',economy:'Best cooling per ₹',maximum:'Max shade first',equity:'Priority circle'}[strategy]
+  const benefit=roof?'Roof footprint '+number(gain)+' m²':'Adds '+number(gain)+' m² gross daytime shade'
+  const label={mixed:'Mixed plan',economy:'Area per ₹ within category',maximum:'Largest shade first',equity:'Equity proxy',counts:'Count target'}[strategy]
   return heat+' '+place+' '+label+' ('+(grown?'year 5':'immediate')+') · '+benefit+'.'
 }
 if(typeof module!=='undefined')Object.assign(module.exports,{explain,exposureTier})

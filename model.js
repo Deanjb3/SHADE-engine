@@ -15,7 +15,8 @@ if(typeof module !== 'undefined') module.exports={compare}
 // R4 R5 • isolated daytime solar example. An unknown rate cannot qualify a plan.
 function roof({area,flux,gain,rate,budget}) {
   if (![area,flux,gain].every(x=>Number.isFinite(x)&&x>=0) || gain>1) return null
-  const cost = Number.isFinite(rate)&&rate>0 ? Math.round(area*rate*100)/100 : null
-  return {watts:area*flux*gain,cost,fits:cost!==null && Number.isFinite(budget) && cost<=budget}
+  const price = typeof module==='undefined' ? quote : require('./budget').quote
+  const cost = area===0 ? 0 : price({roof:{area}},{roof:rate})
+  return {watts:area*flux*gain,cost,fits:cost!==null && Number.isSafeInteger(budget) && cost<=budget}
 }
 if(typeof module !== 'undefined') module.exports.roof=roof

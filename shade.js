@@ -33,7 +33,7 @@ function cover({a,b},grown){
   const {length,ring}=stripRing(a,b,1.5)
   return {length,height:3,ring}
 }
-function shade(items,grown,day){
+function shade(items,grown,day,roads){
   const cells=new Set()
   const covers=items.map(item=>{
     const shape=cover(item,grown)
@@ -45,7 +45,8 @@ function shade(items,grown,day){
   // Sample the actual walking line against the union of projected polygons.
   // A cover can miss the centreline when the sun is across the path.
   let shadedLength=0
-  if(day)items.forEach((item,i)=>{
+  if(day&&roads)shadedLength=walkUnion(roads,covers)
+  if(day&&!roads)items.forEach((item,i)=>{
     if(!item.b||!covers[i].length)return
     const [wa,wb]=item.walk||[item.a,item.b]
     const length=Math.hypot(wb[0]-wa[0],wb[1]-wa[1]),n=Math.ceil(length*2)
@@ -67,7 +68,7 @@ function distanceTo(p,a,b){
   const t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1)))
   return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y)
 }
-function conflict({a,b},blocks,roads){
+function conflict({a,b,pavement,clearance},blocks,roads){
   const end=b||a
   const side=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])
   function near(points,r){
@@ -81,13 +82,13 @@ function conflict({a,b},blocks,roads){
     }
     return false
   }
-  if(blocks.some(w=>polygonContains(a,w.coords)||near(w.coords,b?1.5:3)))return 'Too close to a building. Choose open ground.'
-  if(roads.some(r=>!(b&&r.walk)&&near(r.pts,r.width/2+(b?1.5:.5))))return 'Mapped road conflict. Try a clear strip or pedestrian path.'
+  if(blocks.some(w=>polygonContains(a,w.coords)||near(w.coords,pavement?2.5:b?1.5:3)))return 'Too close to a building. Choose open ground.'
+  if(roads.some(r=>!(b&&r.walk)&&near(r.pts,r.width/2+(clearance??(b?1.5:.5)))))return 'Mapped road conflict. Try a clear strip or pedestrian path.'
   return null
 }
 function clashes(item,other){
   if(item.roof||other.roof)return !!item.roof&&item.roof.id===other.roof?.id
-  if(item.pavement||other.pavement)return !!(item.pavement&&other.pavement)&&!!conflict(item,[],[{pts:[other.a,other.b],width:4.9}])
+  if(item.pavement||other.pavement)return !!(item.pavement&&other.pavement)&&!!conflict(item,[],[{pts:[other.a,other.b],width:7}])
   if(!item.b&&!other.b)return distanceTo(item.a,other.a,other.a)<3
   if(item.b&&other.b)return !!conflict(item,[],[{pts:[other.a,other.b],width:2.98}])
   return item.b?distanceTo(other.a,item.a,item.b)<1.75:distanceTo(item.a,other.a,other.b)<1.75
@@ -103,8 +104,8 @@ function pavementCells(items){
 }
 function alignManualCorridor(wa,wb,blocks,roads){
   const aligned=alignToSun(wa,wb,blocks,roads)
-  if(aligned)return aligned
-  const direct={a:wa,b:wb,walk:[wa,wb]}
+  if(aligned)return {...aligned,alignment:'offset'}
+  const direct={a:wa,b:wb,walk:[wa,wb],alignment:'direct'}
   return conflict(direct,blocks,roads)?null:direct
 }
 // Extract maximal conflict-free intervals (>= minLen) along segment p->q.
@@ -155,3 +156,75 @@ function alignToSun(wa,wb,blocks,roads){
   return null
 }
 if(typeof module!=='undefined')Object.assign(module.exports,{conflict,clashes,polygonContains,distanceTo,clearIntervals,alignToSun,alignManualCorridor,pavementCells})
+if(typeof module!=='undefined')Object.assign(module.exports,{samplePolygon,stripRing})
+
+// R4 R5 • the full alignment must follow a single mapped feature.
+// Verifying a road-buffer proxy never establishes that a sidewalk exists.
+function segmentEvidence(a,b,roads,pavement=false){
+  const steps=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*2)
+  if(!steps||!Number.isFinite(steps)||steps>300)return null
+  function follows(r){
+    if(pavement&&r.walk)return false
+    for(let i=0;i<=steps;i++){
+      const p=a.map((v,k)=>v+(b[k]-v)*i/steps)
+      let distance=Infinity
+      for(let j=1;j<r.pts.length;j++){
+        if(r.pts[j-1]&&r.pts[j])distance=Math.min(distance,distanceTo(p,r.pts[j-1],r.pts[j]))
+      }
+      const limit=pavement?r.width/2-2.5+.1:r.walk?1.5:r.width/2+4
+      if(distance>limit||(!pavement&&!r.walk&&distance<=r.width/2+1.5))return false
+    }
+    return true
+  }
+  return roads.find(r=>r.walk&&follows(r))||roads.find(r=>!r.walk&&follows(r))
+}
+if(typeof module!=='undefined')module.exports.segmentEvidence=segmentEvidence
+
+// Union length of all mapped pedestrian lines under proposed shadows. Merge
+// intervals with the same direction and line offset, including reversed lines.
+function walkUnion(roads,covers){
+  if(!covers.length)return 0
+  const polygons=covers.map(({shadow})=>{
+    const xs=shadow.map(p=>p[0]),ys=shadow.map(p=>p[1])
+    return {shadow,left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)}
+  })
+  const lines=new Map()
+  for(const road of roads){
+    if(!road.walk)continue
+    for(let i=1;i<road.pts.length;i++){
+      const a=road.pts[i-1],b=road.pts[i]
+      if(!a||!b)continue
+      const x=b[0]-a[0],y=b[1]-a[1],len=Math.hypot(x,y)
+      if(!len)continue
+      const sign=x<0||(!x&&y<0)?-1:1
+      const dx=sign*x/len,dy=sign*y/len
+      const h=([u,v])=>u*dx+v*dy
+      const offset=([u,v])=>u*dy-v*dx
+      const z=offset(a)
+      const line=[dx.toFixed(6),dy.toFixed(6),z.toFixed(3)].join(',')
+      for(const {shadow,left,right,top,bottom} of polygons){
+        if(Math.max(a[0],b[0])<left||Math.min(a[0],b[0])>right||Math.max(a[1],b[1])<top||Math.min(a[1],b[1])>bottom)continue
+        const hits=[]
+        for(let j=0,k=shadow.length-1;j<shadow.length;k=j++){
+          const p=shadow[k],q=shadow[j],m=offset(p),n=offset(q)
+          if((m>z)!==(n>z))hits.push(h(p)+(z-m)/(n-m)*(h(q)-h(p)))
+        }
+        if(hits.length<2)continue
+        const start=Math.max(Math.min(h(a),h(b)),Math.min(...hits))
+        const end=Math.min(Math.max(h(a),h(b)),Math.max(...hits))
+        if(start>=end)continue
+        if(!lines.has(line))lines.set(line,[])
+        lines.get(line).push([start,end])
+      }
+    }
+  }
+  let total=0
+  for(const spans of lines.values()){
+    let last=-Infinity
+    for(const [start,end] of spans.sort((a,b)=>a[0]-b[0])){
+      total+=Math.max(0,end-Math.max(start,last))
+      last=Math.max(last,end)
+    }
+  }
+  return total
+}

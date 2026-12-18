@@ -51,6 +51,7 @@ const thermal=(()=>{
       const envPts=clamp((dayCell.built/100)*18+(1-Math.min(dayCell.trees,30)/30)*12,0,30)
       const popPts=clamp(((dayCell.density-dMin)/dSpan)*15+((dayCell.childPct-cMin)/cSpan)*10,0,25)
       score=Math.round(thermalPts+envPts+popPts)
+      dayCell.components=nightCell.components=[thermalPts,envPts,popPts].map(round)
       tier=score>=65?'High':score>=45?'Moderate':'Low'
     }
     dayCell.dayDelta=dayCell.delta;dayCell.nightDelta=nightCell.delta;dayCell.warmNightsAll=nightCell.warmNights

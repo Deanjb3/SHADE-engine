@@ -1,0 +1,14 @@
+.ward-pager{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:10px;font-size:13px}
+#cityRows tr:focus-visible{outline:3px solid #14614a;outline-offset:-3px}
+#wardBudgetStatus.ward-invalid{color:#941c14;background:#ffebe2}
+#wardBudgetBar.mode-muted{opacity:1;pointer-events:auto}
+#wardLeafletStatus,#wardBudgetStatus,#wardHeatLegend,#wardCellStats{overflow-wrap:anywhere}
+#wardHeatLegend{flex-wrap:wrap}
+#bengaluru .map-toolbar,#bengaluru .inline-select,#bengaluru select,#bengaluru .section-head>*{max-width:100%;min-width:0}
+@media(max-width:700px){
+  #bengaluru .map-toolbar,#bengaluru .inline-select{width:100%;flex-wrap:wrap}
+  #bengaluru .inline-select select{width:100%}
+  #bengaluru .section-head,#bengaluru .map-toolbar{align-items:flex-start}
+  #bengaluru .city-table-wrap{overflow:auto}
+  #bengaluru small{overflow-wrap:anywhere}
+}

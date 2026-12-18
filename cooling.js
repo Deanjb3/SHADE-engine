@@ -35,113 +35,121 @@ const RESEARCH_COOLING={
   }
 }
 
-function cooling(samples,contrast,lookup,{roofs=[],roofContrast=0,irradiance=854,gain=.3,day=true,cellArea=10000}={}){
-  const cells=new Map()
-  let excluded=0
-  function ensure(observed,x,y){
-    if(!cells.has(observed.id)){
-      cells.set(observed.id,{id:observed.id,before:observed.temp,area:0,roofArea:0,pavementArea:0,watts:0,
-        weightedCooling:0,riskTier:observed.riskTier??null,
-        x:observed.x??Math.floor(x/100)*100+50,y:observed.y??Math.floor(y/100)*100+50})
-    }
+// R4. Evaluate each observed cell once. Roof intersection is continuous;
+// ground exposure uses the union of 0.5 m grid samples outside buildings.
+function simulateInterventions({items=[],grown=false,day=true,scale=1,nightContrast=0,irradiance=854,gain=.3,cellArea=10000,lookup,
+  buildings=[],roads,roofCells,groundSamples,groundContrast,roofContrast,buildingAt}={}){
+  const geo=typeof module==='undefined'?{shade,pavementCells,polygonContains,samplePolygon}:require('./shade.js')
+  const union=typeof module==='undefined'?roofUnion:require('./geometry.js').roofUnion
+  if(!Number.isFinite(irradiance)||irradiance<0||!Number.isFinite(gain)||gain<0||gain>1)throw new RangeError('Check solar irradiance and reflectivity gain.')
+  if(!irradiance)scale=0
+  if(!gain||!irradiance)roofContrast=0
+  const shadeItems=items.filter(s=>!s.roof&&!s.pavement)
+  const pavementItems=items.filter(s=>s.pavement)
+  const allShade=geo.shade(shadeItems,grown,true,roads)
+  const pav=geo.pavementCells(pavementItems)
+  const cells=new Map(),seen=new Set(),assigned=new Map()
+  const contributions=items.map(()=>({shadeArea:0,pavementArea:0,roofArea:0,watts:0,excludedArea:0,peakDrop:0,cellIds:[],weights:new Map()}))
+  let excluded=0,excludedRoofArea=0,blockedArea=0
+  const active=day||(Number.isFinite(nightContrast)&&nightContrast>0)
+  function rowFor(observed){
+    if(!cells.has(observed.id))cells.set(observed.id,{id:observed.id,before:observed.temp,area:0,roofArea:0,pavementArea:0,watts:0,
+      weightedCooling:0,riskTier:observed.riskTier??null,x:observed.x,y:observed.y,support:observed.support||cellArea})
     return cells.get(observed.id)
   }
-  if(day){
-    for(const sample of samples){
-      const [x,y]=sample.split(',').map(Number)
-      const observed=lookup(x,y)
-      if(!Number.isFinite(observed?.temp)){excluded+=.25;continue}
-      const row=ensure(observed,x,y)
-      row.area+=.25
-      row.weightedCooling+=contrast*.25
-    }
-    for(const item of roofs){
-      const area=item.roof?.area||0
-      if(!area||!irradiance)continue
-      const [x,y]=item.a
-      const observed=lookup(x,y)
-      if(!Number.isFinite(observed?.temp))continue
-      const row=ensure(observed,x,y)
+  function record(c,row,weight){
+    c.weights.set(row.id,(c.weights.get(row.id)||0)+weight)
+    row.weightedCooling+=weight
+  }
+  function gridCells(b){
+    const xs=b.coords.map(p=>p[0]),ys=b.coords.map(p=>p[1]),step=Math.sqrt(cellArea)
+    const out=[],maxX=Math.max(...xs),maxY=Math.max(...ys)
+    for(let x=Math.floor(Math.min(...xs)/step)*step;x<maxX;x+=step)
+      for(let y=Math.floor(Math.min(...ys)/step)*step;y<maxY;y+=step){
+        const obs=lookup(x+step/2,y+step/2)
+        if(obs)out.push({...obs,polygon:[[x,y],[x+step,y],[x+step,y+step],[x,y+step]]})
+      }
+    return out
+  }
+  const roofs=items.filter(s=>s.roof?.coords).map(s=>s.roof)
+  if(active)items.forEach((item,i)=>{
+    const b=item.roof
+    if(!b||seen.has(b.id??b)||!(b.area>0))return
+    seen.add(b.id??b)
+    const c=contributions[i]
+    const targets=b.coords?(roofCells||gridCells)(b):[lookup(...item.a)]
+    let unallocated=b.area
+    for(const obs of targets){
+      if(!Number.isFinite(obs?.temp))continue
+      let area=b.area
+      if(b.coords){
+        const allocation=assigned.get(obs.id)||{roofs:[],area:0}
+        allocation.roofs.push(b)
+        const next=union(allocation.roofs,obs.polygon)
+        area=Math.max(0,next-allocation.area)
+        allocation.area=next
+        assigned.set(obs.id,allocation)
+      }else if(area>cellArea)continue
+      if(area<1e-8)continue
+      const row=rowFor(obs)
+      area=Math.min(area,Math.max(0,row.support-row.roofArea))
       row.roofArea+=area
-      row.watts+=area*irradiance*gain
-      row.weightedCooling+=roofContrast*area
+      c.roofArea+=area
+      unallocated-=area
+      const watts=day?area*irradiance*gain:0
+      row.watts+=watts
+      c.watts+=watts
+      record(c,row,(day?(roofContrast??RESEARCH_COOLING.roof.surface*scale):nightContrast)*area)
     }
+    c.excludedArea=Math.max(0,unallocated)
+    excludedRoofArea+=c.excludedArea
+  })
+  const samples=new Map()
+  let shadeIndex=0,pavingIndex=0
+  items.forEach((item,i)=>{
+    if(item.roof)return
+    const keys=groundSamples??geo.samplePolygon(item.pavement?pav.rings[pavingIndex++].ring:allShade.covers[shadeIndex++].shadow)
+    const contrast=groundContrast??(item.pavement?RESEARCH_COOLING.pavement:item.b?RESEARCH_COOLING.corridor:RESEARCH_COOLING.tree).surface*scale
+    for(const key of keys){
+      const old=samples.get(key)
+      if(!old||contrast>old.contrast)samples.set(key,{i,contrast,paved:!!item.pavement})
+    }
+  })
+  const contains=(b,p)=>geo.polygonContains(p,b.coords)&&!b.holes?.some(h=>geo.polygonContains(p,h))
+  let shadeArea=0,pavementArea=0
+  for(const [key,{i,contrast,paved}] of samples){
+    const p=key.split(',').map(Number)
+    if((buildingAt?buildingAt(...p):buildings.some(b=>contains(b,p)))||roofs.some(b=>contains(b,p))){blockedArea+=.25;continue}
+    if(paved)pavementArea+=.25
+    else shadeArea+=.25
+    if(!active)continue
+    const obs=lookup(...p),c=contributions[i]
+    if(!Number.isFinite(obs?.temp)){excluded+=.25;c.excludedArea+=.25;continue}
+    const row=rowFor(obs)
+    const area=Math.min(.25,Math.max(0,row.support-row.roofArea-row.area-row.pavementArea))
+    if(paved){row.pavementArea+=area;c.pavementArea+=area}
+    else {row.area+=area;c.shadeArea+=area}
+    record(c,row,(day?contrast:nightContrast)*area)
   }
   for(const row of cells.values()){
-    row.drop=row.weightedCooling/cellArea
+    row.drop=row.weightedCooling/row.support
     row.after=row.before-row.drop
   }
-  return {cells,excluded}
+  for(const c of contributions){
+    c.cellIds=[...c.weights.keys()]
+    c.peakDrop=Math.max(0,...c.cellIds.map(id=>c.weights.get(id)/cells.get(id).support))
+    delete c.weights
+  }
+  return {cells,excluded,excludedGroundArea:excluded,excludedRoofArea,blockedArea,contributions,
+    covers:allShade.covers,shadeItems,pavements:pav.rings,
+    shadedWalkMetres:day?allShade.shadedLength:0,
+    totalShadeArea:day?shadeArea:0,totalPavementArea:day?pavementArea:0,
+    footprintArea:shadeArea,footprintPavementArea:pavementArea,footprintWalkMetres:allShade.shadedLength}
 }
 
-// Combined simulation with zero double-counting across overlapping ground interventions.
-function simulateInterventions({items=[],grown=false,day=true,scale=1,nightContrast=0,irradiance=854,gain=.3,cellArea=10000,lookup}={}){
-  const geo=typeof module==='undefined'?{shade,pavementCells}:require('./shade.js')
-  const treeItems=items.filter(s=>!s.b&&!s.roof&&!s.pavement)
-  const corridorItems=items.filter(s=>s.b&&!s.pavement)
-  const pavementItems=items.filter(s=>s.pavement)
-  const roofItems=items.filter(s=>s.roof)
-
-  const treeShade=geo.shade(treeItems,grown,true)
-  const corridorShade=geo.shade(corridorItems,grown,true)
-  const allShade=geo.shade([...treeItems,...corridorItems],grown,true)
-  const pav=geo.pavementCells(pavementItems)
-
-  const cells=new Map()
-  let excluded=0
-  function ensure(observed,x,y){
-    if(!cells.has(observed.id)){
-      cells.set(observed.id,{id:observed.id,before:observed.temp,area:0,roofArea:0,pavementArea:0,watts:0,
-        weightedCooling:0,riskTier:observed.riskTier??null,
-        x:observed.x??Math.floor(x/100)*100+50,y:observed.y??Math.floor(y/100)*100+50})
-    }
-    return cells.get(observed.id)
-  }
-
-  const groundKeys=new Set([...treeShade.cells,...corridorShade.cells,...pav.cells])
-  // Night is a user-defined sensitivity on the daytime footprint, never solar cooling.
-  if(day||(Number.isFinite(nightContrast)&&nightContrast>0)){
-    for(const key of groundKeys){
-      const [x,y]=key.split(',').map(Number)
-      const observed=lookup(x,y)
-      if(!Number.isFinite(observed?.temp)){excluded+=.25;continue}
-      const row=ensure(observed,x,y)
-      const inTree=treeShade.cells.has(key),inCorridor=corridorShade.cells.has(key),inPav=pav.cells.has(key)
-      const pick=inTree?RESEARCH_COOLING.tree:inCorridor?RESEARCH_COOLING.corridor:RESEARCH_COOLING.pavement
-      // Take the strongest intervention cooling at each 0.5 m ground point without double-counting.
-      const localContrast=day?pick.surface*scale:nightContrast
-      if(inTree||inCorridor)row.area+=.25
-      else if(inPav)row.pavementArea+=.25
-      row.weightedCooling+=localContrast*.25
-    }
-    for(const item of roofItems){
-      const area=item.roof?.area||0
-      if(!area)continue
-      const [x,y]=item.a
-      const observed=lookup(x,y)
-      if(!Number.isFinite(observed?.temp))continue
-      const row=ensure(observed,x,y)
-      row.roofArea+=area
-      if(day)row.watts+=area*irradiance*gain
-      row.weightedCooling+=(day?RESEARCH_COOLING.roof.surface*scale:nightContrast)*area
-    }
-  }
-  for(const row of cells.values()){
-    row.drop=row.weightedCooling/cellArea
-    row.after=row.before-row.drop
-  }
-  return {
-    cells,excluded,
-    covers:allShade.covers,
-    shadeItems:[...treeItems,...corridorItems],
-    pavements:pav.rings,
-    shadedWalkMetres:day?corridorShade.shadedLength:0,
-    totalShadeArea:day?allShade.area:0,
-    totalPavementArea:day?pav.area:0,
-    footprintArea:allShade.area,
-    footprintPavementArea:pav.area,
-    footprintWalkMetres:corridorShade.shadedLength
-  }
+function cooling(samples,contrast,lookup,{roofs=[],roofContrast=0,irradiance=854,gain=.3,day=true,cellArea=10000}={}){
+  const {cells,excluded,excludedRoofArea}=simulateInterventions({items:[{a:[0,0]},...roofs],groundSamples:samples,groundContrast:contrast,roofContrast,lookup,day,irradiance,gain,cellArea})
+  return {cells,excluded,excludedRoofArea}
 }
 
 function itemContribution(item,{grown=false,day=true,scale=1,irradiance=854,gain=.3,cellArea=10000}={}){
