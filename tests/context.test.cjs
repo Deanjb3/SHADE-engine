@@ -1,8 +1,8 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const evidence=require('./evidence')
-const {compare}=require('./model')
-const {analyse}=require('./context')
+const evidence=require('../data/evidence')
+const {compare}=require('../src/model')
+const {analyse}=require('../src/context')
 const temp=phase=>compare(evidence,phase).temperatures
 
 test('R2 • night built share and canopy match the independent seven-ward review',()=>{

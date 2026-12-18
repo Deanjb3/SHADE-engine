@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {recommend,quote}=require('./budget.js')
+const {recommend,quote}=require('../src/budget.js')
 const rates={tree:500,path:100,roof:50}
 const observed={day:{delta:.4},distance:4}
 const tree={...observed,a:[0,0]}, path={...observed,a:[10,0],b:[20,0]}, roofSite={...observed,roof:{area:40,id:7}}
@@ -23,11 +23,11 @@ test('R4 R5 • shade economy prefers more area per rupee, rejects overlapping s
 })
 
 test('R3 R5 • pilot suggestions include mapped pedestrian segments, nearby planting and real roof IDs',()=>{
-  const ways=JSON.parse(require('node:fs').readFileSync(__dirname+'/streets.js','utf8').split('const ways=')[1])
-  const {building}=require('./geometry')
+  const ways=JSON.parse(require('node:fs').readFileSync(__dirname+'/../data/streets.js','utf8').split('const ways=')[1])
+  const {building}=require('../src/geometry')
   const blocks=ways.filter(w=>w.tags.building).map(w=>({...building(w),center:[0,1].map(i=>w.coords.reduce((n,p)=>n+p[i],0)/w.coords.length)}))
-  const roads=ways.filter(w=>w.tags.highway).map(w=>require('./budget').road(w,w.coords))
-  const options=require('./budget').candidates(blocks,roads,ways.filter(w=>w.tags.amenity==='marketplace'))
+  const roads=ways.filter(w=>w.tags.highway).map(w=>require('../src/budget').road(w,w.coords))
+  const options=require('../src/budget').candidates(blocks,roads,ways.filter(w=>w.tags.amenity==='marketplace'))
   const plan=recommend(options,{tree:2500,path:3500,roof:250},100000,'mixed')
   assert.ok(plan.chosen.some(s=>s.b&&s.route))
   assert.ok(plan.chosen.some(s=>!s.b&&!s.roof))
@@ -60,10 +60,10 @@ test('R4 R5 • maximum cooling completes the shade search before spending on ro
 
 test('R3 R4 R5 • sun-aligned corridor covers east-west path when south side is clear, rejects if blocked from shading',()=>{
   const routes=[{pts:[[0,0],[20,0]],walk:true,width:5,id:1},{pts:[[50,0],[50,20]],walk:true,width:5,id:2}]
-  const clearPaths=require('./budget').candidates([],routes).filter(s=>s.b)
+  const clearPaths=require('../src/budget').candidates([],routes).filter(s=>s.b)
   assert.deepEqual(clearPaths.map(s=>s.route),[1,2])
   const southBlocked=[{id:99,area:192,center:[10,4.8],coords:[[-5,1.6],[25,1.6],[25,8],[-5,8],[-5,1.6]]}]
-  const blockedPaths=require('./budget').candidates(southBlocked,routes).filter(s=>s.b)
+  const blockedPaths=require('../src/budget').candidates(southBlocked,routes).filter(s=>s.b)
   assert.deepEqual(blockedPaths.map(s=>s.route),[2])
 })
 
@@ -90,13 +90,13 @@ test('R3 R4 R5 • a tree near a path must reach the assumed walking strip now o
 })
 
 test('R1 R3 R5 • selection notes identify heat, proxy, horizon and incremental benefit without inventing missing nights',()=>{
-  const {explain}=require('./budget')
+  const {explain}=require('../src/budget')
   const note=explain({...tree,day:{id:'C123',temp:34.4,delta:.52},route:72,walkShade:0,futureShade:4},5,'mixed',false)
   for(const part of ['C123','+0.52','night incomplete','72','year 5','5 m²'])assert.ok(note.includes(part),note)
 })
 
 test('R5 • clustered site markers stay visible around the edges of the comparison map',()=>{
-  const {pinPosition}=require('./budget')
+  const {pinPosition}=require('../src/budget')
   const occupied=[]
   for(let i=0;i<7;i++){
     const p=pinPosition([270,55],occupied,420,360)
@@ -120,7 +120,7 @@ test('R1 R3 R5 • recurring night heat breaks priority ties before shade area w
 test('R3 R5 • roofs within 75 m of a long walking segment end are retained and finite night wins ties regardless of order',()=>{
   const longRoute=[{pts:[[-250,120],[-110,120]],walk:true,width:5,id:9}]
   const nearEnd={id:901,coords:[[-105,125],[-95,125],[-95,135],[-105,135],[-105,125]],area:100,center:[-100,130]}
-  const roofs=require('./budget').candidates([nearEnd],longRoute,[]).filter(s=>s.roof)
+  const roofs=require('../src/budget').candidates([nearEnd],longRoute,[]).filter(s=>s.roof)
   assert.equal(roofs.length,1)
   assert.ok(Math.abs(roofs[0].distance-Math.hypot(10,10))<1e-6)
   const missing={...observed,a:[20,0]}
@@ -130,7 +130,7 @@ test('R3 R5 • roofs within 75 m of a long walking segment end are retained and
 })
 
 test('R3 R5 • planByCounts selects requested mix prioritizing high-risk sites without clashes',()=>{
-  const {planByCounts}=require('./budget')
+  const {planByCounts}=require('../src/budget')
   const a={...observed,a:[0,0],riskScore:85,nightDelta:.5,warmNights:7}
   const b={...observed,a:[20,0],b:[40,0],walkShade:20,riskScore:70,nightDelta:.3,warmNights:5}
   const c={...observed,a:[80,0],roof:{area:120,id:5},riskScore:80,nightDelta:.4,warmNights:6}

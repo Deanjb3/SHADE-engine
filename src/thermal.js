@@ -1,7 +1,7 @@
 // R1 R2 • 100 m thermal cells, land-use drivers, and composite heat risk.
 const thermal=(()=>{
-  const data=typeof module==='undefined'?thermalData:require('./thermal-data.js')
-  const ev=typeof module==='undefined'?evidence:require('./evidence.js')
+  const data=typeof module==='undefined'?thermalData:require('../data/thermal-data.js')
+  const ev=typeof module==='undefined'?evidence:require('../data/evidence.js')
   const inside=typeof module==='undefined'?polygonContains:require('./shade.js').polygonContains
   const round=n=>Math.round(n*100)/100
   const mean=arr=>arr.reduce((a,b)=>a+b,0)/arr.length

@@ -1,7 +1,7 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {shade}=require('./shade.js')
-const {cooling,summarizeCooling,simulateInterventions,itemContribution,RESEARCH_COOLING}=require('./cooling.js')
+const {shade}=require('../src/shade.js')
+const {cooling,summarizeCooling,simulateInterventions,itemContribution,RESEARCH_COOLING}=require('../src/cooling.js')
 const path={a:[90,50],b:[110,50]}
 test('R1 R4 • explicit night what-if weights area, leaves solar benefits zero and skips incomplete observations',()=>{
   const items=[{a:[50,50],roof:{area:200}},path,path]

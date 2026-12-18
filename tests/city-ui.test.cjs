@@ -1,6 +1,6 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const ui=require('./city-ui.js')
+const ui=require('../src/city-ui.js')
 test('R5 • blank, negative, fractional and unsafe caps cannot activate a ward budget',()=>{
   for(const n of ['', ' ', '-1','0.5','9007199254740992','Infinity'])assert.ok(Number.isNaN(ui.cap(n)))
   assert.equal(ui.cap('0'),0)

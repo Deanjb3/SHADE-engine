@@ -1,7 +1,7 @@
 // Citywide 198-ward Bengaluru heatmap, ERA5 weather, Census explorer & synchronized Before/After Leaflet Ward Simulator
 const bengaluruCity=(()=>{
-  const data=typeof module==='undefined'?cityData:require('./city-data.js')
-  const rasters=typeof module==='undefined'?(typeof cityRasters!=='undefined'?cityRasters:null):require('./city-rasters.js')
+  const data=typeof module==='undefined'?cityData:require('../data/city-data.js')
+  const rasters=typeof module==='undefined'?(typeof cityRasters!=='undefined'?cityRasters:null):require('../data/city-rasters.js')
   const wSim=typeof module==='undefined'?(typeof wardSimulator!=='undefined'?wardSimulator:null):require('./ward_sim.js')
   const shadeMod=typeof module==='undefined'?(typeof shade!=='undefined'?{shade,conflict,clashes,polygonContains,distanceTo}:null):require('./shade.js')
   const round=(n,d=2)=>Math.round(n*10**d)/10**d
@@ -503,7 +503,7 @@ const bengaluruCity=(()=>{
       const promise=new Promise(res=>{resolveFn=res})
       wardLoadPromises.set(wno,{promise,resolve:resolveFn})
       const sc=document.createElement('script')
-      sc.src=`wards_sim/w${String(wno).padStart(3,'0')}.js`
+      sc.src=`data/wards/w${String(wno).padStart(3,'0')}.js`
       sc.async=true
       sc.onerror=sc.onload=()=>{
         if(wardLoadPromises.get(wno)?.promise===promise)wardLoadPromises.delete(wno)
@@ -1533,7 +1533,7 @@ const bengaluruCity=(()=>{
           </div>
           <span class="risk-pill ${tierCls}">${w.riskTier??'—'} Risk · ${w.riskScore??'—'}/100</span>
         </div>
-        <p class="city-detail-foot">${w.riskComponents?'Ward screening score · heat '+w.riskComponents.thermal+'/45 · environment '+w.riskComponents.environment+'/30 · population '+w.riskComponents.population+'/25. The pixels show ward context only.':'Insufficient evidence for a ward score.'} <a href="thermal.md">Scoring method</a></p>
+        <p class="city-detail-foot">${w.riskComponents?'Ward screening score · heat '+w.riskComponents.thermal+'/45 · environment '+w.riskComponents.environment+'/30 · population '+w.riskComponents.population+'/25. The pixels show ward context only.':'Insufficient evidence for a ward score.'} <a href="docs/thermal.md">Scoring method</a></p>
         <div class="city-metrics">
           <div><small>Daytime surface</small><strong>${dayEst}</strong><em>${fmtS(w.dayAnom)} vs city (${w.dayPasses}/${s.dayPassCount} passes)</em></div>
           <div><small>Nighttime Surface</small><strong>${nightEst}</strong><em>${fmtS(w.nightAnom)} vs city (${w.nightPasses}/${s.nightPassCount} passes)</em></div>

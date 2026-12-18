@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const thermal = require('./thermal.js')
+const thermal = require('../src/thermal.js')
 test('R1 R4 • repeat what-if crosses only the relevant nightly threshold and preserves observations',()=>{
   const cell=thermal.at(-550,550,'NIGHT')
   assert.equal(thermal.warmCount(cell,.03),7)

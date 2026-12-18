@@ -1,13 +1,13 @@
 // R1–R5 • offline integration check with actual ward-level metadata
 const assert = require('node:assert/strict')
-const city = require('./city')
-const ws = require('./ward_sim')
-const {clashes} = require('./shade')
+const city = require('../src/city')
+const ws = require('../src/ward_sim')
+const {clashes} = require('../src/shade')
 const results = {wards:0,plans:0,sites:0,empty:0,cells:0}
 const failures = []
 const partialOnly=process.argv.includes('--partial')
 for(let n=1;n<=198;n++){
-  const path = require.resolve('./wards_sim/w'+String(n).padStart(3,'0')+'.js')
+  const path = require.resolve('../data/wards/w'+String(n).padStart(3,'0')+'.js')
   const data = require(path)
   delete require.cache[path]
   const pixels = city.wardPixels(n)
@@ -27,7 +27,7 @@ for(let n=1;n<=198;n++){
       if (!plan.items.length) {
         results.empty++
         console.log('No eligible portfolio',n,phase,idx.poolStats)
-        assert.equal(ws.buildWardPool(idx,false,phase.toUpperCase()).filter(s=>ws.itemCost(s)<=100000&&require('./budget').exposureTier(s)>0).length,0)
+        assert.equal(ws.buildWardPool(idx,false,phase.toUpperCase()).filter(s=>ws.itemCost(s)<=100000&&require('../src/budget').exposureTier(s)>0).length,0)
       }
       assert.equal(sim.cost,plan.spent)
       assert.ok(plan.spent<=100000)
@@ -48,7 +48,7 @@ for(let n=1;n<=198;n++){
         assert.ok(cell?.realDelta>0,'missing or cool '+JSON.stringify([pos,cell?.realDelta,s.roof?.id]))
         assert.ok(!plan.items.slice(0,i).some(o=>clashes(s,o)),'overlap')
         if(s.roof) assert.ok(idx.validRoof(s.roof),'invalid roof')
-        else assert.equal(require('./shade').conflict(s,idx.buildings,idx.roads),null)
+        else assert.equal(require('../src/shade').conflict(s,idx.buildings,idx.roads),null)
       })
     } catch(error) {failures.push([n,phase,error.message]); if(failures.length<6)console.error(failures.at(-1))}
   }

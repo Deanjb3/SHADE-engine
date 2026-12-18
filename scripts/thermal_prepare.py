@@ -5,7 +5,7 @@ from math import cos, sin, tan, radians, sqrt
 from PIL import Image
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / 'Pilot evidence'
 
 
@@ -119,5 +119,5 @@ def build():
 
 if __name__=='__main__':
     data=build()
-    output='// NASA ECOSTRESS V002 and ESA WorldCover project 2021 CC BY 4.0 · see thermal.md\nconst thermalData='+json.dumps(data,separators=(',',':'),allow_nan=False)
-    (ROOT/'thermal-data.js').write_text(output+'\nif(typeof module!=="undefined")module.exports=thermalData\n',encoding='utf8')
+    output='// NASA ECOSTRESS V002 and ESA WorldCover project 2021 CC BY 4.0 · see docs/thermal.md\nconst thermalData='+json.dumps(data,separators=(',',':'),allow_nan=False)
+    (ROOT/'data'/'thermal-data.js').write_text(output+'\nif(typeof module!=="undefined")module.exports=thermalData\n',encoding='utf8')

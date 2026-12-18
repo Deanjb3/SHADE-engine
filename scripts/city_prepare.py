@@ -9,7 +9,7 @@ import shapely
 import tifffile
 import thermal_prepare as prep
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / 'Pilot evidence'
 IST = timezone(timedelta(hours=5, minutes=30))
 PILOT_WARDS = {38, 42, 43, 44, 66, 67, 68}
@@ -580,7 +580,7 @@ if __name__ == '__main__':
               json.dumps(raster_payload, separators=(',', ':'), allow_nan=False) + \
               '\nif(typeof module!=="undefined")module.exports=cityRasters\n'
     for filename,content in [('city-data.js',out_city),('city-rasters.js',out_ras)]:
-        target=ROOT/filename
+        target=ROOT/'data'/filename
         stage=target.with_suffix('.js.tmp')
         stage.write_text(content,encoding='utf8')
         stage.replace(target)

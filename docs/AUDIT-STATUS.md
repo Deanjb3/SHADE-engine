@@ -6,10 +6,10 @@ IDs refer to the original 78-item SHADE audit. **Implemented** describes a code 
 
 ## How to verify
 
-- Run `node --test` from this folder for the 2D suite.
-- Run `node audit-sweep.cjs` for 198 wards × day and night. The sweep uses a ₹1,00,000 mixed portfolio and a 1°C hypothetical night contrast. It checks accounting, spatial support, conflict geometry, signed eligibility and local contrast bounds. Use `--partial` to rerun just the wards containing any incomplete native cell.
-- Run `node browser-check.cjs` with Playwright and Chrome available. Set `SHADE_CHECK_PDF=1` with Python and PyMuPDF installed to check selectable text and scenario totals. Tests create a temporary browser profile and never publish data.
-- See [source notes](NOTICES.md) before running `python -B thermal_check.py`. This comparison uses the local raw archive. The browser app runs without that archive.
+- Run `node --test` from the project root for the 2D suite.
+- Run `node tests/audit-sweep.cjs` for 198 wards × day and night. The sweep uses a ₹1,00,000 mixed portfolio and a 1°C hypothetical night contrast. It checks accounting, spatial support, conflict geometry, signed eligibility and local contrast bounds. Use `--partial` to rerun just the wards containing any incomplete native cell.
+- Run `node tests/browser-check.cjs` with Playwright and Chrome available. Set `SHADE_CHECK_PDF=1` with Python and PyMuPDF installed to check selectable text and scenario totals. Tests create a temporary browser profile and never publish data.
+- See [source notes](../NOTICES.md) before running `python -B scripts/thermal_check.py`. This comparison uses the local raw archive. The browser app runs without that archive.
 - The checks do not cover every rate, strategy or manual geometry combination. Synthetic touch and mobile viewports leave physical-device usability as a separate check. A local anti-regression test cannot measure actual street or roof cooling.
 
 ## Decisions that still need evidence

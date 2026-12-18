@@ -18,9 +18,9 @@ The overlay measures land surface temperature, not air temperature, roof tempera
 
 The bundled JS extract works offline. To regenerate from the local research archive, install Python with Pillow, NumPy and tifffile. The sibling Pilot evidence folder must contain ECOSTRESS-2025, ECOSTRESS-ward-results.json and WorldCover-2021-N12E075.tif.
 
-1. Run `python -B thermal_check.py` in SHADE. Validate pixel counts and temperatures against the 18 independently reviewed 200 m windows.
-2. Run `python -B thermal_prepare.py` to regenerate thermal-data.js.
-3. Run `node --test thermal.test.cjs` to verify the offline reader, coverage and land-cover fractions.
+1. Run `python -B scripts/thermal_check.py` in SHADE. Validate pixel counts and temperatures against the 18 independently reviewed 200 m windows.
+2. Run `python -B scripts/thermal_prepare.py` to regenerate thermal-data.js.
+3. Run `node --test tests/thermal.test.cjs` to verify the offline reader, coverage and land-cover fractions.
 
 ## R1 · Reading the city atlas
 
@@ -37,4 +37,4 @@ The independent city atlas uses **eight daytime and eight night passes** across 
 
 These ordinal screens are not probabilities. Historical ward scoring allocates up to 25 night and 20 day points using each anomaly shifted by +0.5°C and divided by 2.6°C, bounded to 0–1. Built-up fraction contributes up to 18 points. A tree-cover shortfall below 30% contributes up to 12. Density between the 5th and 95th percentiles contributes up to 15. The observed range of child share contributes up to 10. A total ≥65 is high and ≥45 is moderate. The city ward planner uses ward risk as geographic context.
 
-The seven-ward pilot instead uses 25 points for repeated above-reference nights, up to 20 combined for positive night and day anomalies and the same 18/12 environmental split. Its 15/10 demographic components normalize to the range of the seven wards. Incomplete pilot evidence leaves risk unknown. These scores have different comparison groups. Do not compare their numeric values directly or infer household risk. See [notices and build instructions](NOTICES.md).
+The seven-ward pilot instead uses 25 points for repeated above-reference nights, up to 20 combined for positive night and day anomalies and the same 18/12 environmental split. Its 15/10 demographic components normalize to the range of the seven wards. Incomplete pilot evidence leaves risk unknown. These scores have different comparison groups. Do not compare their numeric values directly or infer household risk. See [notices and build instructions](../NOTICES.md).

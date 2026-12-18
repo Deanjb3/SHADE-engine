@@ -1,14 +1,14 @@
-"""Shard Overture Maps 2026 Bengaluru buildings and roads into per-ward 2D JS bundles (wards_sim/w001..w198.js)."""
+"""Shard Overture Maps 2026 Bengaluru buildings and roads into per-ward 2D JS bundles (data/wards/w001..w198.js)."""
 import json
 from math import cos, radians
 from pathlib import Path
 import time
 import duckdb
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / 'Pilot evidence'
 OVERTURE = SOURCE / 'Overture-Bengaluru'
-OUT_DIR = ROOT / 'wards_sim'
+OUT_DIR = ROOT / 'data' / 'wards'
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 

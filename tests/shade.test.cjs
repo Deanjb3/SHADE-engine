@@ -1,6 +1,6 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {shade,conflict}=require('./shade.js')
+const {shade,conflict}=require('../src/shade.js')
 const corridor={a:[0,0],b:[20,0]}
 const tree={a:[10,0]}
 
@@ -39,7 +39,7 @@ test('R4 • zero-length corridor segment does not produce NaN',()=>{
 })
 
 test('R4 R5 • clearIntervals recovers clear walkway span and alignToSun shifts E-W canopy onto walking line',()=>{
-  const {clearIntervals,alignToSun,pavementCells,alignManualCorridor,clashes}=require('./shade.js')
+  const {clearIntervals,alignToSun,pavementCells,alignManualCorridor,clashes}=require('../src/shade.js')
   const crossRoad=[{pts:[[0,-5],[0,5]],width:6,walk:false}]
   const intervals=clearIntervals([0,0],[30,0], [], crossRoad)
   assert.equal(intervals.length,1)

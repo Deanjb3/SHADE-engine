@@ -1,6 +1,6 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {sunStudy}=require('./sensitivity')
+const {sunStudy}=require('../src/sensitivity')
 const tree={a:[0,0]}
 const block={coords:[[-4,3],[4,3],[4,12],[-4,12],[-4,3]],height:12}
 test('R4 known building blocks new shade at identical sun angle, open site retains it',()=>{

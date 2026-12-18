@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {compare, roof} = require('./model.js')
-const data = require('./evidence.js')
+const {compare, roof} = require('../src/model.js')
+const data = require('../data/evidence.js')
 
 test('R1 • matched night passes reproduce ward 44 and the 200 m pilot contrast', () => {
   const result = compare(data, 'NIGHT')

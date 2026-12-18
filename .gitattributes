@@ -1,0 +1,13 @@
+* text=auto
+*.css text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.cjs text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.svg text eol=lf
+*.png binary
+data/wards/*.js -diff linguist-generated
+data/*.js -diff linguist-generated
+vendor/*.js linguist-vendored
+vendor/*.css linguist-vendored

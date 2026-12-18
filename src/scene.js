@@ -82,15 +82,11 @@ const districtMap=(()=>{
       }
     }
 
-    const roofIds=new Set(state.items.filter(i=>i.roof).map(i=>i.roof.id))
     for(const b of blocks){
       const [sx,sy]=proj(b.center)
       const pad=120*s
       if(sx<-pad||sx>W+pad||sy<-pad||sy>H+pad)continue
-      const cool=roofIds.has(b.id)
-      if(cool&&showScenario)drawPath(b.coords,'#278ef2','#0b5394',1.6)
-      else if(cool)drawPath(b.coords,'#dcd9ce','#0b5394',1.5,[4,3])
-      else drawPath(b.coords,'#dcd9ce','#aeb6b1',.6)
+      drawPath(b.coords,'#dcd9ce','#9aa9a4',.7)
     }
 
     thermal.draw({
@@ -98,6 +94,11 @@ const districtMap=(()=>{
       changes:showScenario?state.changes:null,selectedId:state.selectedId
     })
 
+    // Keep active roofs legible over the thermal tint, including on hot squares.
+    for(const item of state.items){
+      if(!item.roof)continue
+      drawPath(item.roof.coords,showScenario?'#278ef2':null,'#0b416c',1.6,showScenario?null:[4,3])
+    }
     const placements=state.shadeItems||[]
     if(showScenario){
       for(const c of state.covers){

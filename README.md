@@ -1,64 +1,94 @@
-# SHADE · Urban Heat Intelligence & Cooling Action Planner
+# SHADE
 
-**CODE4CLIMATE Submission · Team No. 20 · Team Name: `B.O.A.T`**  
-**Team Members:** Dean Joah Bell · Ramsa Thomas V · Allen Jijo Mathew · Pratheek Prashanth
+**A street-level heat planner for Bengaluru.** Set a budget, choose sites for trees, shade corridors and cool roofs, and see how the proposal changes the surface temperature model. The two maps stay aligned as you pan, zoom and edit.
 
-This guide covers the local **post-event revision**. The submitted version and older reports may show different results. SHADE helps planners explore surface heat near Yeshwanthpur APMC and across Bengaluru's 198 historical BBMP wards, then shortlist potential cooling works within an implementation budget.
+[Run locally](#run-locally) · [Try the ₹1 lakh plan](#try-the-1-lakh-plan) · [Methods](docs/thermal.md) · [Data and licences](NOTICES.md)
 
-## Start locally
+![SHADE comparing the observed surface temperature in Marappana Palya with a modelled cool roof across two grid squares](docs/planner.png)
 
-Use the folder containing this guide. To get the team's published version separately, run `git clone https://github.com/Deanjb3/SHADE-engine.git` and open the resulting folder. Local revisions may differ.
+*Yeshwanthpur pilot, square C128. The roof outlined on the left crosses a grid boundary. SHADE divides the treated area between the two squares, which is why the map on the right shows two different changes.*
 
-1. Keep the full directory together, including `vendor/` and `wards_sim/`. Open `index.html` directly in a current browser. No build step or API key is required.
-2. If local file policies prevent a ward bundle from loading, run `python -m http.server 8000 --bind 127.0.0.1` from this folder and visit [localhost](http://127.0.0.1:8000/).
-3. The analytical layers and ward geometry are bundled. Optional OpenStreetMap background tiles require a network connection and send the viewed tile coordinates to the provider. Leave external tiles off for an offline demo.
+## Run locally
 
-## Walkthrough and checks
+Download and extract the [project ZIP](https://github.com/Deanjb3/SHADE-engine/archive/refs/heads/main.zip), or clone the repository.
 
-| Requirement | Try this | What to check |
-|---|---|---|
-| R1 · Surface heat | Select a pilot square. Switch between afternoon, night and repeated warm nights. | Observe different acquisition dates. A night above the reference counts once. Missing evidence cannot establish cooling. |
-| R2 · Built environment | Compare built-up share and tree cover, then inspect the ward context. | Check source year, group sizes and the sign of the association. Building materials and complete impervious cover remain unknown. |
-| R3 · Vulnerability | Inspect the Census layer and compare a market or walking route with a residential area. | Ward demographics provide historical context. A path signals potential activity. Neither establishes who is present now. |
-| R4 · Cooling | Compare the synchronized 2D before and after maps with the same sites. Switch canopy horizon and inspect the shaded strip and roof output. | Direct solar credits fall to zero at night. Remove all works to restore baseline. |
-| R5 · Priorities | Enter a rupee cap and indicative rates. Apply a plan, inspect site costs and reasons, then try a smaller cap. | Check affordability, skipped sites and whether the planner can fill requested counts. Save the scenario, reopen it and print the plan for inspection. |
+```sh
+git clone https://github.com/Deanjb3/SHADE-engine.git SHADE
+cd SHADE
+```
 
-### R4–R5 · Plan and edit
+Open **`index.html`** in a browser. The map data, planning code and browser libraries are bundled. Keep the folders together. No build, account or API key is required.
 
-- In the pilot choose a target such as the district, APMC, its surroundings or priority zones. In the city atlas choose a ward to load its 70 m grid and geometry. Use the grid for readings. Smoothing is for orientation.
-- Try a ₹1,00,000 example. Editable rates such as ₹2,500 per tree, ₹3,500 per corridor metre and ₹250 per roof m² are assumptions. This covers implementation only. An uncapped custom count is an exploratory draft.
-- Mixed rotates action types. Economy compares benefit per rupee within comparable categories. Maximum shade prioritizes larger shade gains. Equity uses a priority proxy. These greedy rules may miss better portfolios. Keep solar watts, shade area and pedestrian proxies separate.
-- For manual edits, select a tree location, a building footprint for a roof, or two endpoints for a shaded strip. Pavement is an experimental manual action. Use the removal and undo controls to revise the draft. Keep sites locked when comparing the same placements.
-- Before spending, inspect trees, underground utilities, loading access, path clearance, roof structure, ownership and permissions. Collect anonymous pedestrian counts at relevant hours and local quotations. Map gaps and estimated widths can hide conflicts.
+If your browser blocks local files, run `python -m http.server 8000 --bind 127.0.0.1` in the project folder and visit [localhost:8000](http://127.0.0.1:8000/). The optional OpenStreetMap background sends tile requests for the area in view. Leave it off to work offline.
 
-### R1–R3 · Interpret the evidence
+## Try the ₹1 lakh plan
 
-The [thermal methods](thermal.md) distinguish the 2025 pilot from the 2025–26 atlas. Across the **198 historical wards** the summed rounded area is 711.63 km² and the 2011 Census total is 8,443,675 residents. The corrected archive has 40 wards at or above the screening threshold of 65. Pearson associations of nighttime anomaly with built-up share, tree cover and density are +0.777, −0.571 and +0.613. These observational associations may reflect correlated factors, spatial dependence and different source years.
+1. **Inspect the opening square.** The afternoon example starts in Marappana Palya. The observed mean is **34.68°C**. Applying the scenario gives **34.49°C** in this 100 m square. The 0.19°C difference is a model calculation and falls below typical satellite uncertainty.
+2. **Select Edit budget.** The default mixed plan spends **₹99,008** on two trees, a shade corridor and a cool roof. Change a unit rate or try a smaller cap. Open the alternatives table to see which sites and costs change.
+3. **Check the same sites at night.** Leave the sites locked and switch to **Night**. Choose zero for the assumed temperature change to recover the baseline. **Repeated nights** counts how often the square exceeded the seven-ward mean for that pass. A small change can leave the count unchanged.
+4. **Edit the map.** Select a tree location, a building for a roof, or two endpoints for a corridor. Pavement is an experimental manual option. The schedule lists the proposed sites, costs and checks to make on the ground.
+5. **Keep the plan.** Select **Save draft** before closing the page. **Open draft** reloads the JSON against local geometry. **Print summary** creates a site map and schedule for the active plan.
 
-### R4 · Interpret the scenario
+On a keyboard, use the arrow keys on a district map to move one square and Enter to apply the selected tool. The ward atlas has a cell selector and a button to apply the current tool at its centre.
 
-Projected ground shade uses a 60° southern sun and a 0.5 m sampling grid to count overlap once. A hypothetical tree crown grows from 2.5 m to 6 m diameter. Existing shade, species survival and local obstructions require field verification. A fully exposed 100 m² roof with a 0.30 reflectivity increase at 854 W/m² avoids 25,620 W of absorbed solar power. This is a separate reference case. The 8 daytime city passes average about 470 W/m² in the interpolated weather context. Any surface temperature contrasts are sensitivity assumptions, including optional nighttime scenarios. They cannot predict air temperature, health outcomes or measured savings.
+## Read the maps
 
-## Verification and files
+| View | What it answers | Evidence |
+| --- | --- | --- |
+| Planner | Where does heat persist near Yeshwanthpur APMC? | Two afternoon and seven night ECOSTRESS passes in March–April 2025. The 100 m grid uses a seven-ward reference. |
+| Heat drivers | How does heat vary with built cover, vegetation and resident density? | Local associations, group sizes and a seven-ward comparison using 2021 land cover and 2011 Census data. |
+| Ward atlas | Which parts of Bengaluru merit a closer look? | 198 historical BBMP wards, 70 m native cells and eight daytime and eight night passes across 2025–26. Inspect a cell for its actual dates. |
 
-See the [78-item audit register](AUDIT-STATUS.md) for the changes, test coverage and remaining field checks. The app is static. These verification commands are separate from normal use.
+The atlas and pilot have different dates and comparison areas. **Surface temperature** measures the ground or roof seen by the satellite. Air temperature, pedestrian comfort and indoor conditions require separate measurements. Grey areas indicate gaps in the selected evidence.
 
-- `node audit-sweep.cjs` checks 396 mixed portfolios against the actual metadata, raster support and full collision layers. An empty plan can be correct where no warmer location qualifies.
-- `node browser-check.cjs` uses Playwright with locally installed Chrome. It exercises both planners offline, simulated touch, keyboard controls, JSON recovery, print, failed data loads and responsive widths. Set `SHADE_CHECK_PDF=1` with Python and PyMuPDF installed to verify selectable PDF text and totals.
-- `python -B thermal_check.py -v` runs the offline synthetic window check. The additional raw comparison reports a skip if the external archive is absent.
-- Save a draft before closing the page. Opening a saved JSON file restores that area's controls and placements after local validation. Printing creates a separate provisional report for the chosen area. The optional sun study shows the effect of building shadows and tree survival separately from the maps.
+### How sites are chosen
 
-Run `node --test` with Node 26 from this directory. For a quick city data check run `node --test --test-name-pattern "R1|R2" city.test.cjs`. The embedded W44 example checks a partially observed pixel. The mask test enumerates all 198 wards. The regular city integration test samples four ward plans, with additional cases in other tests. These checks detect regressions. They do not establish physical accuracy or cover every browser interaction.
+New recommendations require positive heat relative to the selected reference and a mapped sign of potential activity. A nearby path can suggest where shade might help. It cannot establish how many people use it. Manual edits reserve their cost and space before the next ranking.
 
-| Files | Responsibility |
-|---|---|
-| `thermal.js`, `context.js`, `evidence.js` | R1–R3 pilot layers and historical ward context |
-| `geometry.js`, `shade.js`, `cooling.js` | R4 footprint, projected shade and sensitivity calculations |
-| `budget.js`, `planner.js` | R4–R5 portfolio rules and scenario controls |
-| `sensitivity.js`, `plans.js`, `plans.css` | R4–R5 building shadows, local drafts and scenario reports |
-| `scene.js`, `app.js`, `index.html`, stylesheets | R1–R5 pilot maps and controls |
-| `city.js`, `city-ui.js`, `city-data.js`, `city-rasters.js`, `ward_sim.js`, `wards_sim/` | R1–R5 city atlas, ward layers, geometry and planner |
+| Strategy | Selection rule |
+| --- | --- |
+| Mixed | Rotate through trees, corridors and roofs, prioritising heat and risk. |
+| Area per rupee | Compare additional shade per rupee and roof area per rupee within their respective categories. |
+| Largest shade first | Prefer the greatest remaining shade gain before considering roofs. |
+| Equity first | Restrict the shortlist to qualifying priority or high-risk locations. |
 
-The active viewer uses only 2D maps. Use a fresh printout from the current scenario for the selected locations, rates and assumptions.
+The planner can leave funds unspent. For example, ward 144 has no daytime cell above the city reference in this dataset. Prices are illustrative installation rates. Check walking routes, existing shade, roof condition, utilities, permissions, footfall and local quotes before committing funds.
 
-See [sources, licences, checksums and regeneration](NOTICES.md). The raw archive is separate from the runnable app.
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| [index.html](index.html) | Static entry point for local use or hosting |
+| [src/](src/) | Map views, geometry, thermal calculations, site ranking and draft exports |
+| [styles/](styles/) | Layout, controls, print styles and the SHADE mark |
+| [data/](data/) | Satellite and land-cover layers, pilot streets and 198 [ward bundles](data/wards/) loaded on demand |
+| [scripts/](scripts/) | Python preparation and independent window checks |
+| [tests/](tests/) | Node tests, offline browser workflows and the citywide sweep |
+| [docs/](docs/) | [Thermal methods](docs/thermal.md), [audit register](docs/AUDIT-STATUS.md) and the planner screenshot |
+| [vendor/](vendor/) | Offline browser libraries and [their licences](vendor/LICENSES.md) |
+
+## Verification
+
+Run from the repository root. The default Node tests use only bundled files. The longer sweep checks day and night plans for all 198 wards, including spatial conflicts, placement costs and cooling bounds.
+
+```sh
+node --test
+node tests/audit-sweep.cjs
+```
+
+For the browser checks, install Playwright locally and use Chrome. No browser dependencies are needed to run SHADE itself.
+
+```sh
+npm install --no-save --package-lock=false playwright
+node tests/browser-check.cjs
+```
+
+Set `SHADE_CHECK_PDF=1` with Python and PyMuPDF installed to verify the text and totals in the printed reports. Run `python -B scripts/thermal_check.py -v` with NumPy and Pillow for the synthetic window check. The raw observation comparison runs when the separate [research archive](NOTICES.md#offline-and-rebuild-checklist) is present.
+
+## Team and credits
+
+**CODE4CLIMATE · Team 20 · B.O.A.T**
+
+Dean Joah Bell · Ramsa Thomas V · Allen Jijo Mathew · Pratheek Prashanth
+
+This repository includes improvements made after the event. The [MIT licence](LICENSE) covers the team's original code. NASA ECOSTRESS, ESA WorldCover, OpenStreetMap contributors, Overture Maps, DataMeet, Census of India and Open-Meteo are credited in the [source inventory](NOTICES.md).

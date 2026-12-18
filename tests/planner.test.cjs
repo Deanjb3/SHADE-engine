@@ -1,6 +1,6 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const planner=require('./planner')
+const planner=require('../src/planner')
 const rates={tree:500,roof:20,path:50,pavement:20}
 const site=(x)=>({a:[x,0],day:{temp:31,delta:.5},distance:5})
 const base={rates,mode:'counts',enforce:true,sites:[site(0),site(20)],counts:{trees:2}}
@@ -33,7 +33,7 @@ test('R1 R3 R5 • no phase fallback, cold padding, double pricing or locked ove
 })
 test('R5 • selection objectives use real marginal gain, protect high exposure and round once per site',()=>{
   const high={...site(0),riskScore:95}, low={...site(20),b:[40,0],walkShade:30,riskScore:10}
-  const quote=require('./model').roof({area:5.12,flux:854,gain:.3,rate:2,budget:10.5})
+  const quote=require('../src/model').roof({area:5.12,flux:854,gain:.3,rate:2,budget:10.5})
   assert.equal(quote.cost,11)
   for(const strategy of ['economy','maximum'])assert.equal(planner.resolve({...base,mode:'budget',sites:[high,low],cap:1000,strategy}).auto[0],low)
   assert.equal(planner.resolve({...base,mode:'budget',sites:[high,low],cap:1000,strategy:'equity'}).auto[0],high)
@@ -54,7 +54,7 @@ test('R3 R5 • equity scope explicitly reports unavailable high-risk evidence',
 })
 test('R5 economy finds the brute-force gain for one-category, equally priced distinct sites',()=>{
   const sites=[0,1,2,3].map((i)=>({...site(i*50),riskScore:50+i}))
-  const {shade}=require('./shade')
+  const {shade}=require('../src/shade')
   const result=planner.resolve({...base,sites,mode:'budget',strategy:'economy',cap:1000})
   const possible=Array.from({length:16},(_,mask)=>sites.filter((_,i)=>mask&(1<<i)))
   const gain=items=>shade(items,false,true).area

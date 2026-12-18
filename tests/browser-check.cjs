@@ -11,7 +11,7 @@ const {readFile}=require('node:fs/promises')
  p.on('pageerror',e=>errors.push(e.message))
  p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
  p.on('requestfailed',r=>errors.push(r.url().split('/').pop()))
- await p.goto(pathToFileURL(__dirname+'/index.html').href)
+ await p.goto(pathToFileURL(__dirname+'/../index.html').href)
  const roundtrip=async(prefix,change)=>{
    const download=p.waitForEvent('download')
    await p.click('#'+prefix+'Save')

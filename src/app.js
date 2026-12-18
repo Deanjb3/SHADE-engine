@@ -44,9 +44,12 @@ function renderResearchStrip() {
 }
 
 function updateLegend() {
+  document.querySelector('.map-title h2').textContent = {
+    heat:'Surface temperature',risk:'Heat risk',repeat:'Repeated warm nights',built:'Built cover',trees:'Tree cover'
+  }[mapLayer]
   const rampClass = mapLayer === 'risk' ? 'ramp risk' : mapLayer === 'built' ? 'ramp built' : mapLayer === 'trees' ? 'ramp trees' : 'ramp'
   const text = {
-    heat: (phase === 'NIGHT' ? 'Nighttime' : 'Afternoon') + ' surface temperature vs. 7-ward average · Cooler (−1°C) to Hotter (+1°C) · Grey = incomplete',
+    heat: (phase === 'NIGHT' ? 'Nighttime' : 'Afternoon') + ' vs seven-ward mean · −1°C to +1°C · Grey indicates gaps',
     repeat: 'Persistent night heat · 0 (blue) to 7 of 7 nights hotter than average (red) · Grey = incomplete',
     risk: 'Composite Heat Risk (0–100) · Complete day, night & ward overlap (244 zones) · Grey = incomplete/outside',
     built: 'Built-up surface share (buildings, concrete & paved roads) · Light (0%) to dense urban cover (100%)',
@@ -61,6 +64,7 @@ function nightDifference(drop) {
 function renderZoneCard(cell, coolMap) {
   const el = $('cellStats')
   $('zonePicker').value = cell?.id || ''
+  $('zoneTitle').textContent = cell ? cell.id+' · '+cell.wardName : ''
   if (!cell) {
     $('beforeTemp').textContent = '—'
     $('afterTemp').textContent = '—'
@@ -116,8 +120,9 @@ function renderHotspots() {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'hotspot-btn' + (selectedZone?.id === cell.id ? ' active' : '')
+    btn.setAttribute('aria-pressed',String(selectedZone?.id === cell.id))
     btn.innerHTML = `<div class="hotspot-top"><span>${cell.id} · ${cell.wardName}</span><span class="badge ${cell.riskTier}">${cell.riskScore}/100</span></div>` +
-      `<div class="hotspot-meta">${cell.temp.toFixed(1)}°C (${signed(cell.delta)}°C vs avg) · ${cell.warmNightsAll ?? 0}/7 hot nights · ${Math.round(cell.built)}% paved · ${Math.round(cell.trees)}% trees</div>`
+      `<div class="hotspot-meta">${cell.temp.toFixed(1)}°C · ${signed(cell.delta)}°C vs mean · ${cell.warmNightsAll}/7 warm nights</div>`
     btn.onclick = () => {
       selectedZone = cell
       districtMap.focus(cell.x, cell.y, 1.9)
@@ -195,7 +200,7 @@ function refreshHint() {
   const map = { inspect: 'toolInspect', tree: 'toolTree', corridor: 'toolCorridor', roof: 'toolRoof', pavement: 'toolPavement', remove: 'toolRemove' }
   for (const [k, id] of Object.entries(map)) $(id).setAttribute('aria-pressed', toolMode === k)
   $('placeHint').textContent = {
-    inspect: 'Inspect mode: click any zone to compare before and after, or pick a tool above to add or remove cooling interventions.',
+    inspect: 'Select a square to compare it on both maps. Drag to pan or scroll to zoom.',
     tree: `Click open ground on either map to plant a tree (${rateText(r.tree, '/tree')} · ${effect('tree')}).`,
     corridor: `Click start and end (3–150 m) along a footpath or clear strip (${rateText(r.path, '/m')} · ${effect('corridor')} · verify pedestrian access).`,
     roof: `Click any building footprint on either map to apply a cool roof (${rateText(r.roof, '/m²')} · ${effect('roof')}).`,
@@ -476,8 +481,8 @@ function updateSimulation(replan = false) {
   $('restoreRemoved').textContent = 'Restore removed ('+excludedKeys.size+')'
   $('printBtn').disabled = $('pilotSave').disabled = !plan.valid || !combined.length
   const overCap = Number.isSafeInteger(budgetCap) && budgetCap >= 0 && totalSpent !== null && totalSpent > budgetCap
-  const budgetMsg = plan.error || ((planMode==='budget' || enforceCap ? '₹'+format(totalSpent)+' of ₹'+format(budgetCap)+' cap' :
-    'Uncapped · ₹'+format(totalSpent))+' · '+plan.eligible+' eligible options. '+plan.shortfall)
+  const budgetMsg = planMode==='budget' || enforceCap ? '₹'+format(totalSpent ?? 0)+' of ₹'+format(budgetCap)+' cap' :
+    'Uncapped · ₹'+format(totalSpent ?? 0)
   const mCounts = { tree: 0, corridor: 0, roof: 0, pavement: 0 }
   for (const m of activeManual) mCounts[m.roof ? 'roof' : m.pavement ? 'pavement' : m.b ? 'corridor' : 'tree']++
 
@@ -485,7 +490,7 @@ function updateSimulation(replan = false) {
   $('corridorsVal').textContent = counts.path + (mCounts.corridor ? ` +${mCounts.corridor}` : '')
   $('roofsVal').textContent = counts.roof + (mCounts.roof ? ` +${mCounts.roof}` : '')
   const {tree,path,roof} = plan.availability
-  $('budgetStatus').textContent = budgetMsg + (plan.valid?' · Eligible T / C / R '+[tree,path,roof].join(' / '):'')
+  $('budgetStatus').textContent = plan.error || [budgetMsg,tree+' tree sites',path+' corridors',roof+' roofs eligible',plan.shortfall].filter(Boolean).join(' · ')
   $('undoManual').disabled = !edits.length && !anchor
   $('clearManual').disabled = !manualItems.length && !anchor
 
@@ -496,9 +501,10 @@ function updateSimulation(replan = false) {
   pilotSnapshot = {...options,ward:null,items:combined,sim,valid:plan.valid,spent:totalSpent,locked:lock,
     excluded:[...excludedKeys],scale,nightContrast,flux:Number($('flux').value),boundary:target,repeated}
   $('flux').disabled = !isDay
-  $('weatherPill').textContent = isDay ? 'Daytime reference · '+$('flux').value+' W/m² · Mar–Apr 2025' : 'Night · no solar credit · Mar–Apr 2025'
+  $('weatherPill').textContent = 'ECOSTRESS · Mar–Apr 2025 · '+(isDay?'2 afternoons':'7 nights')
+  $('quickCost').textContent = plan.valid ? '₹'+format(totalSpent) : 'Check costs'
   $('nightWhatIf').hidden = isDay
-  $('afterLabel').textContent = isDay ? 'After · Cooling scenario' : 'After · Night what-if'
+  $('afterLabel').textContent = isDay ? 'After · Modelled' : 'After · Night scenario'
   $('researchScale').disabled = !isDay
   if (!isDay) {
     const peak = [...sim.cells.values()].find(row => row.drop > 0 && row.drop === kpi.peakDrop)
@@ -570,7 +576,9 @@ function updateSimulation(replan = false) {
   if (!combined.length) {
     $('actionSummary').textContent = 'No active interventions. Use Budget Cap Mode, Custom Count Mode, or map edit tools.'
   } else {
-    $('actionSummary').textContent = `Active plan${lock ? ' (locked across Day/Night & Year 5)' : ''}: ${itemPhrase} covering ${plural(uniqueZones.size, 'micro-zone')}${autoSpent !== null ? ' (auto ₹' + format(autoSpent) + ')' : ''}.`
+    $('actionSummary').textContent = itemPhrase+' · '+plural(uniqueZones.size,'square')+' with modelled change.'+
+      (lock?' Locations stay fixed when you change the period or canopy size.':'')+
+      (activeManual.length && autoSpent !== null?' Automatic placements cost ₹'+format(autoSpent)+'.':'')
   }
 
   banner.textContent += ' Supported roof '+format(kpi.totalRoofArea)+' m² · excluded '+format(sim.excludedRoofArea+sim.excludedGroundArea)+' m². Shade is gross potential before existing canopy and shadow.'
@@ -675,10 +683,10 @@ $('map').onclick = e => {
 }
 $('ward').onchange = renderWards
 
-function inspectSquare(cell) {
+function inspectSquare(cell, zoom = 2.1) {
   if (!cell) return
   selectedZone = cell
-  districtMap.focus(cell.x,cell.y)
+  districtMap.focus(cell.x,cell.y,zoom)
   renderHotspots()
   renderZoneCard(cell,pilotSnapshot.sim.cells)
   districtMap.update({selectedId:cell.id})
@@ -751,11 +759,19 @@ window.pilotDraft = {
 
 selectedZone = thermal.hotspots('DAY', 1)[0] || thermal.at(-550, 450, 'DAY')
 updateAll()
+// The first comparison should show the same square as the largest modelled change.
+const initialPeak = [...pilotSnapshot.sim.cells.values()].sort((a,b)=>b.drop-a.drop)[0]
+if (initialPeak?.drop > 0) inspectSquare(thermal.at(initialPeak.x,initialPeak.y,phase),1.04)
 
   ; (function initWorkspaceTabs() {
     const panels = ['district', 'drivers', 'bengaluru']
     const tabBtns = [...document.querySelectorAll('#workspaceTabs [data-tab]')]
-    const navLinks = [...document.querySelectorAll('header nav a[data-tab]')]
+    const views = {
+      district: ['Cooling planner','Yeshwanthpur · 100 m grid'],
+      drivers: ['Heat drivers','Yeshwanthpur · Seven wards'],
+      bengaluru: ['Ward atlas','Bengaluru · 198 wards'],
+      all: ['Cooling planner','Yeshwanthpur · 100 m grid']
+    }
     function activateTab(tab, scrollToTop = false) {
       const normalized = tab === 'simulator' ? 'district' : tab
       const chosen = normalized === 'all' || panels.includes(normalized) ? normalized : 'district'
@@ -763,19 +779,36 @@ updateAll()
         const el = document.getElementById(id)
         if (el) el.classList.toggle('tab-hidden', chosen !== 'all' && chosen !== id)
       }
-      for (const b of tabBtns) b.setAttribute('aria-selected', b.dataset.tab === chosen ? 'true' : 'false')
-      for (const a of navLinks) a.classList.toggle('is-active', a.dataset.tab === chosen)
+      document.body.dataset.view=chosen
+      $('workspaceTitle').textContent=views[chosen][0]
+      $('areaLabel').textContent=views[chosen][1]
+      for (const b of tabBtns) {
+        const active=b.dataset.tab===chosen
+        b.setAttribute('aria-selected',String(active))
+        b.tabIndex=active?0:-1
+      }
       if (chosen === 'district' || chosen === 'all') districtMap.update({})
       window.dispatchEvent(new CustomEvent('shade:tabchange', { detail: { tab: chosen } }))
       if (tab === 'simulator') document.getElementById('simulator')?.scrollIntoView({ behavior: 'smooth' })
       else if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' })
     }
-    for (const b of tabBtns) {
-      b.addEventListener('click', () => activateTab(b.dataset.tab, false))
+    function navigate(tab) {
+      history.replaceState(null,'','#'+tab)
+      activateTab(tab,true)
     }
-    for (const a of navLinks) {
-      a.addEventListener('click', e => { e.preventDefault(); activateTab(a.dataset.tab, true) })
+    for (const [i,b] of tabBtns.entries()) {
+      b.addEventListener('click',()=>navigate(b.dataset.tab))
+      b.addEventListener('keydown',e=>{
+        const next={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabBtns.length-1}[e.key]
+        if (next===undefined) return
+        e.preventDefault()
+        const target=tabBtns[(next+tabBtns.length)%tabBtns.length]
+        target.focus()
+        navigate(target.dataset.tab)
+      })
     }
-    const initialHash = typeof location !== 'undefined' ? location.hash.replace('#', '') : ''
-    activateTab(panels.includes(initialHash) || initialHash === 'simulator' ? initialHash : 'district', false)
+    document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('district')}
+    const route=()=>activateTab(location.hash.slice(1)||'district')
+    window.addEventListener('hashchange',route)
+    route()
   })()

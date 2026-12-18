@@ -2,8 +2,8 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const city = require('./city.js')
-const wardSim = require('./ward_sim.js')
+const city = require('../src/city.js')
+const wardSim = require('../src/ward_sim.js')
 
 test('Citywide dataset includes all 198 BBMP wards with UTM areas, ERA5 weather, and 2025-2026 thermal passes', () => {
   const s = city.summaryStats()
@@ -29,12 +29,12 @@ test('R2 • 198-ward correlation snapshot keeps its observed directions', () =>
 })
 
 test('R4 R5 • all 198 Overture bundles exist and four sampled wards run budget and impact checks', () => {
-  const dir = path.join(__dirname, 'wards_sim')
+  const dir = path.join(__dirname, '../data/wards')
   const files = fs.readdirSync(dir).filter(f => /^w\d{3}\.js$/.test(f))
   assert.equal(files.length, 198)
 
   for (const wno of [68, 87, 135, 150]) {
-    const geom = require(`./wards_sim/w${String(wno).padStart(3, '0')}.js`)
+    const geom = require(`../data/wards/w${String(wno).padStart(3, '0')}.js`)
     assert.equal(geom.ward, wno)
     assert.ok(geom.buildings.length > 200, `Expected buildings in W${wno}`)
     assert.ok(geom.roads.length > 100, `Expected roads in W${wno}`)
@@ -63,7 +63,7 @@ test('R4 R5 • all 198 Overture bundles exist and four sampled wards run budget
 })
 
 test('Shade corridors snap onto dense residential Overture streets without silent rejection', () => {
-  const geom = require('./wards_sim/w068.js')
+  const geom = require('../data/wards/w068.js')
   const idx = wardSim.prepareWardIndex(geom, city.wardPixels(68), city.byWard(68))
   const items = []
   let placed = 0
@@ -82,7 +82,7 @@ test('Shade corridors snap onto dense residential Overture streets without silen
 })
 
 test('Yeshwanthpur recommend + planByCounts + 2-click segment placement work on Bengaluru wards', () => {
-  const geom = require('./wards_sim/w068.js')
+  const geom = require('../data/wards/w068.js')
   const idx = wardSim.prepareWardIndex(geom, city.wardPixels(68), city.byWard(68))
 
   const rec = wardSim.recommendForWard(idx, { budget: 100000, phase: 'day', strategy: 'mixed' })
@@ -157,7 +157,7 @@ test('Yeshwanthpur 7-ward pilot subset and triage filtering behave consistently'
 
 test('R1 R3 • original W44 polygon owns exactly 418 native centres with accurate coordinate transform',()=>{
   assert.equal(city.wardPixels(44).length,418)
-  assert.ok(require('./city-rasters.js').fitErrM<.05)
+  assert.ok(require('../data/city-rasters.js').fitErrM<.05)
 })
 
 test('R1 • observed means use matched dates and warm nights are counted from actual observations',()=>{

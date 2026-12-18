@@ -2,72 +2,60 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SHADE · Urban Heat &amp; Cooling Action Planner</title>
+<title>SHADE · Bengaluru heat planner</title>
+<meta name="description" content="Compare satellite surface temperatures across Bengaluru and plan trees, shade corridors and cool roofs within a rupee budget.">
+<link rel="icon" href="styles/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="context.css">
-<link rel="stylesheet" href="city-ui.css">
-<link rel="stylesheet" href="plans.css">
+<link rel="stylesheet" href="styles/style.css">
+<link rel="stylesheet" href="styles/context.css">
+<link rel="stylesheet" href="styles/city-ui.css">
+<link rel="stylesheet" href="styles/plans.css">
 
 <header>
-  <a class="brand" href="#district">
-    <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="15" cy="8" r="5" fill="#f7b955" />
-      <path d="M4 18C4 11.8 9.2 7 15.6 7c-2.2 6.4-7 11-11.6 11z" fill="#6ee7b7" />
-      <path d="M4 18h16" stroke="#bff77f" stroke-width="2" stroke-linecap="round" />
-    </svg>
+  <a class="brand" href="#district" data-tab="district" aria-label="SHADE home">
+    <img src="styles/mark.svg" width="34" height="34" alt="">
     <b>SHADE</b>
   </a>
-  <span class="brand-sub">URBAN HEAT &amp; COOLING ATLAS · BENGALURU</span>
-  <nav aria-label="Primary">
-    <a href="#district" data-tab="district" class="is-active">Before &amp; After Planner</a>
-    <a href="#drivers" data-tab="drivers">Heat Drivers</a>
-    <a href="#bengaluru" data-tab="bengaluru">198-Ward Atlas</a>
+  <span class="brand-sub">Bengaluru</span>
+  <nav id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="tabDistrict" data-tab="district" aria-controls="district" aria-selected="true">Planner</button>
+    <button type="button" role="tab" id="tabDrivers" data-tab="drivers" aria-controls="drivers" aria-selected="false">Heat drivers</button>
+    <button type="button" role="tab" id="tabBengaluru" data-tab="bengaluru" aria-controls="bengaluru" aria-selected="false">Ward atlas</button>
+    <button type="button" role="tab" id="tabAll" data-tab="all" aria-controls="district drivers bengaluru" aria-selected="false">All views</button>
   </nav>
 </header>
 
 <main>
   <div class="hero">
     <div>
-      <small>CLIMATE RESILIENCE &amp; COOLING DECISIONS</small>
-      <h1>Pinpoint urban hotspots &amp; plan cooling that fits your budget</h1>
-      <p class="hero-lead">Combine satellite thermal passes, local building footprints, vegetation cover, and census
-        vulnerability to test trees, sun-aligned shade corridors, and cool roofs before deploying on the ground.</p>
+      <small id="areaLabel">Yeshwanthpur · 100 m grid</small>
+      <h1 id="workspaceTitle">Cooling planner</h1>
     </div>
     <div class="controls-bar">
-      <div class="tabs" role="group" aria-label="Time of day">
-        <button id="night" type="button">Night Heat</button>
+      <div class="tabs" role="group" aria-label="District observation period">
         <button id="day" type="button">Afternoon</button>
-        <button id="repeat" type="button">Persistent Nights</button>
+        <button id="night" type="button">Night</button>
+        <button id="repeat" type="button">Repeated nights</button>
       </div>
-      <div class="weather-pill" id="weatherPill">Clear-sky reference · 854 W/m² peak sun · Mar–Apr ECOSTRESS passes
-      </div>
+      <span id="weatherPill"></span>
     </div>
+    <a class="budget-link" href="#simulator"><span id="quickCost"></span> Edit budget <span aria-hidden="true">↓</span></a>
   </div>
 
-  <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="SHADE sections">
-    <button type="button" role="tab" id="tabDistrict" data-tab="district" aria-selected="true">Before &amp; After Planner</button>
-    <button type="button" role="tab" id="tabDrivers" data-tab="drivers" aria-selected="false">Heat Drivers</button>
-    <button type="button" role="tab" id="tabBengaluru" data-tab="bengaluru" aria-selected="false">198-Ward
-      Atlas</button>
-    <button type="button" role="tab" id="tabAll" data-tab="all" aria-selected="false" class="tab-all-btn">Show
-      All</button>
-  </div>
-
-  <section id="district" class="card tab-panel">
+  <section id="district" class="card tab-panel" aria-label="District planner">
     <div class="section-head">
-      <div>
-        <small>BEFORE &amp; AFTER · 100 M MICRO-ZONES</small>
-        <h2>District heat comparison</h2>
+      <div class="map-title">
+        <h2>Surface temperature</h2>
+        <span id="zoneTitle"></span>
       </div>
       <div class="map-toolbar">
-        <label class="inline-select">Map view
+        <label class="inline-select">Layer
           <select id="mapLayer" aria-label="District map layer">
-            <option value="heat">Surface Heat Anomaly</option>
-            <option value="risk">Composite Heat Risk</option>
-            <option value="repeat">Repeated Night Heat (0–7)</option>
-            <option value="built">Built-up Surface % (buildings &amp; paving)</option>
-            <option value="trees">Tree Cover %</option>
+            <option value="heat">Surface heat</option>
+            <option value="risk">Heat risk</option>
+            <option value="repeat">Warm nights (0–7)</option>
+            <option value="built">Built cover</option>
+            <option value="trees">Tree cover</option>
           </select>
         </label>
         <div class="zoom-tools">
@@ -80,7 +68,7 @@
     </div>
 
     <div class="place-bar" role="group" aria-label="Edit interventions directly on map">
-      <span class="place-label">Edit on map:</span>
+      <span class="place-label">Map tools</span>
       <button id="toolInspect" type="button" aria-pressed="true">Inspect</button>
       <button id="toolTree" type="button" aria-pressed="false">+ Plant tree</button>
       <button id="toolCorridor" type="button" aria-pressed="false">+ Shade corridor</button>
@@ -96,13 +84,8 @@
 
     <div class="map-grid">
       <div class="map-col">
-        <div class="cell-picker"><label>Inspect square <select id="zonePicker" aria-label="District square"></select></label> <small>Arrow keys on either map move by 100 m. Enter applies the active tool.</small></div>
-        <div id="heatLegend"></div>
-        <label class="flux-control">Daytime roof example
-          <select id="flux"><option value="854">Clear sky · 854 W/m²</option><option value="470">Atlas pass average · 470 W/m²</option><option value="0">No incoming sun</option></select>
-        </label>
         <div id="nightWhatIf" hidden>
-          <label>Night what-if · Assume treated surfaces are
+          <label>Assumed night change
             <select id="nightContrast">
               <option value="0">unchanged</option>
               <option value="0.5">0.5°C cooler</option>
@@ -116,7 +99,7 @@
         <div class="compare-maps">
           <div class="map-pane">
             <div class="pane-head">
-              <b>Before · Observed surface</b>
+              <b>Before · Observed</b>
               <strong id="beforeTemp">—</strong>
             </div>
             <div class="viewport">
@@ -126,7 +109,7 @@
           </div>
           <div class="map-pane">
             <div class="pane-head">
-              <b id="afterLabel">After · Cooling scenario</b>
+              <b id="afterLabel">After · Modelled</b>
               <strong id="afterTemp">—</strong>
             </div>
             <div class="viewport">
@@ -142,14 +125,16 @@
             </div>
           </div>
         </div>
+        <div id="heatLegend"></div>
+        <div class="cell-picker"><label>Inspect square <select id="zonePicker" aria-label="District square"></select></label> <small>Map keys · Arrows move one square. Enter applies the tool.</small></div>
         <div id="cellStats" class="zone-card" role="status">Click any zone on either map or pick a hotspot to compare
           before and after conditions.</div>
       </div>
 
       <aside class="hotspots-panel">
         <div class="panel-title">
-          <h3>Top high-risk micro-zones</h3>
-          <small>Scored 0–100 across 244 complete zones (Heat 45 + Built/Low-tree 30 + Population 25)</small>
+          <h3>Priority squares</h3>
+          <small>Highest risk scores among 244 squares with complete data. Select a row to zoom.</small>
         </div>
         <div id="hotspotList" class="hotspot-list"></div>
       </aside>
@@ -158,8 +143,8 @@
     <div id="simulator" class="sim-embedded">
       <div class="section-head">
         <div>
-          <small>EVIDENCE-BASED INTERVENTIONS &amp; BUDGET</small>
-          <h2>Cooling impact planner</h2>
+          <small>Installation costs · Indicative rates</small>
+          <h2>Budget and placements</h2>
         </div>
         <div class="preset-tools">
           <button id="presetRupee" type="button">₹1 lakh pilot</button>
@@ -207,6 +192,9 @@
       </div>
     </div>
 
+        <label class="flux-control">Daytime sunlight
+          <select id="flux"><option value="854">Clear sky · 854 W/m²</option><option value="470">Atlas pass average · 470 W/m²</option><option value="0">No incoming sun</option></select>
+        </label>
     <div class="budget-bar mode-panel" id="budgetBar">
       <label>Budget cap (₹)<input id="cap" type="number" min="0" step="1" value="100000"></label>
       <label>Strategy
@@ -292,7 +280,7 @@
     </details>
 
     <details id="siteSchedule" class="schedule-details">
-      <summary>Selected &amp; manual interventions — marginal impact, sources &amp; field checks</summary>
+      <summary>Site list, costs and field checks</summary>
       <div class="table-wrap">
         <table>
           <thead>
@@ -320,8 +308,8 @@
   <section id="drivers" class="card tab-panel tab-hidden">
     <div class="section-head">
       <div>
-        <small>WHY HEAT SPIKES HERE</small>
-        <h2>Land-use drivers &amp; vulnerable communities</h2>
+        <small>Land cover · 2021</small>
+        <h2>Where heat and land cover overlap</h2>
       </div>
     </div>
 
@@ -361,8 +349,8 @@
   <section id="bengaluru" class="card tab-panel tab-hidden">
     <div class="section-head">
       <div>
-        <small>CITYWIDE THERMAL &amp; CENSUS ATLAS · 198 WARDS</small>
-        <h2>Bengaluru Interactive Weather &amp; Census Heatmap</h2>
+        <small>Historical BBMP boundaries · 2011 Census</small>
+        <h2>Surface heat across Bengaluru</h2>
       </div>
       <div class="map-toolbar">
         <label class="inline-select">Heatmap view
@@ -611,7 +599,7 @@
           </div>
           <div id="wardTempBanner" class="temp-banner" role="status"></div>
           <details id="wardSiteSchedule" class="schedule-details">
-            <summary>Selected &amp; manually placed ward interventions — individual impact &amp; remove</summary>
+              <summary>Ward sites, costs and field checks</summary>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -682,31 +670,31 @@
       <p>ESA WorldCover 2021 classes 10 and 50 describe tree and built cover. The seven-ward context also uses Meta/WRI canopy height ≥3 m. Historical boundaries from DataMeet (CC BY-SA 2.5 India), Census 2011, Open-Meteo ERA5, Overture Maps and © OpenStreetMap contributors. <a href="NOTICES.md">Credits and data notes</a></p>
       <p>Tree, corridor, roof and pavement contrasts are sensitivity inputs. They cannot establish actual local cooling. The daytime model uses a 60° reference sun and hypothetical reflectivity gain of 0.30. Night solar credit is zero. Existing shade, occupancy, material properties, planting survival and site permissions need field checks.</p>
     </details>
-    <p class="credits">SHADE · Urban Heat &amp; Cooling Action Planner · <a href="README.md">User Guide</a></p>
+    <p class="credits">SHADE · Bengaluru · <a href="README.md">Project guide</a></p>
   </footer>
 </main>
 
-<script src="evidence.js"></script>
-<script src="model.js"></script>
-<script src="context.js"></script>
-<script src="geometry.js"></script>
-<script src="streets.js"></script>
-<script src="shade.js"></script>
-<script src="thermal-data.js"></script>
-<script src="thermal.js"></script>
-<script src="cooling.js"></script>
-<script src="budget.js"></script>
-<script src="planner.js"></script>
-<script src="scene.js"></script>
-<script src="app.js"></script>
+<script src="data/evidence.js"></script>
+<script src="src/model.js"></script>
+<script src="src/context.js"></script>
+<script src="src/geometry.js"></script>
+<script src="data/streets.js"></script>
+<script src="src/shade.js"></script>
+<script src="data/thermal-data.js"></script>
+<script src="src/thermal.js"></script>
+<script src="src/cooling.js"></script>
+<script src="src/budget.js"></script>
+<script src="src/planner.js"></script>
+<script src="src/scene.js"></script>
+<script src="src/app.js"></script>
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/leaflet-heat.js"></script>
-<script src="city-data.js"></script>
-<script src="city-rasters.js"></script>
-<script src="ward_sim.js"></script>
-<script src="city-ui.js"></script>
-<script src="city.js"></script>
-<script src="plans.js"></script>
-<script src="sensitivity.js"></script>
+<script src="data/city-data.js"></script>
+<script src="data/city-rasters.js"></script>
+<script src="src/ward_sim.js"></script>
+<script src="src/city-ui.js"></script>
+<script src="src/city.js"></script>
+<script src="src/plans.js"></script>
+<script src="src/sensitivity.js"></script>
 
 </html>
